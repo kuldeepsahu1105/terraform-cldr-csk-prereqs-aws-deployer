@@ -47,6 +47,7 @@ EOF
 }
 
 data "aws_iam_policy_document" "ccf_restricted" {
+  count = var.create_iam_policies ? 1 : 0
 
   statement {
     sid    = "EC2VpcScoped"
@@ -415,10 +416,11 @@ resource "aws_iam_policy" "ccf_restricted" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = "ccf-restricted-${var.prefix}-policy"
-  policy = data.aws_iam_policy_document.ccf_restricted.json
+  policy = data.aws_iam_policy_document.ccf_restricted[0].json
 }
 
 data "aws_iam_policy_document" "route53" {
+  count = var.create_iam_policies ? 1 : 0
 
   statement {
 
@@ -451,10 +453,11 @@ resource "aws_iam_policy" "route53" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = "ccf-route53-${var.prefix}-policy"
-  policy = data.aws_iam_policy_document.route53.json
+  policy = data.aws_iam_policy_document.route53[count.index].json
 }
 
 data "aws_iam_policy_document" "s3_backup" {
+  count = var.create_iam_policies ? 1 : 0
 
   statement {
 
@@ -495,7 +498,7 @@ resource "aws_iam_policy" "s3_backup" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = "ccf-s3-backup-${var.prefix}-policy"
-  policy = data.aws_iam_policy_document.s3_backup.json
+  policy = data.aws_iam_policy_document.s3_backup[count.index].json
 }
 
 resource "aws_iam_user_policy_attachment" "s3_backup" {
