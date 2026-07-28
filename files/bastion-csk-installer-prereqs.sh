@@ -142,9 +142,24 @@ rm -f /tmp/k9s.tar.gz
 k9s version
 
 # =============================================================
-# 10. Auto-activate venv on login for ubuntu user
+# 10. Install Caddy
 # =============================================================
-log "=== 9. Configure venv auto-activation for ubuntu user ==="
+log "=== 10. Install Caddy ==="
+curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+  | gpg --dearmor -o /etc/apt/keyrings/caddy-stable-archive-keyring.gpg
+curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+  | tee /etc/apt/sources.list.d/caddy-stable.list
+apt-get update
+apt-get install -y caddy
+# Create drop-in config directory for modular Caddyfile snippets
+mkdir -p /etc/caddy/Caddyfile.d
+chmod 755 /etc/caddy/Caddyfile.d
+caddy version
+
+# =============================================================
+# 11. Auto-activate venv on login for ubuntu user
+# =============================================================
+log "=== 11. Configure venv auto-activation for ubuntu user ==="
 
 BASHRC="/home/ubuntu/.bashrc"
 ACTIVATE_LINE="source ${VENV_DIR}/bin/activate"
