@@ -92,3 +92,9 @@ create_iam_policies = true
 create_efs = true
 # EFS name is always: <prefix>-ccf-awc-efs
 # Mount targets are created in all private subnets from this module.
+
+# ------- Hosted Zone (optional) -------
+
+parent_hosted_zone = "clouderapartners.click"
+create_public_hosted_zone = false
+create_private_hosted_zone = false
