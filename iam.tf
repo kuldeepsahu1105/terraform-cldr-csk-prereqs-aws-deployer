@@ -1,17 +1,13 @@
 locals {
-  route53_zone_arns = concat(
-    var.create_public_hosted_zone ? [
-      aws_route53_zone.public[0].arn
-    ] : [],
+  route53_public_zone_arn = var.create_public_hosted_zone ? aws_route53_zone.public[0].arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}"
 
-    var.create_private_hosted_zone ? [
-      aws_route53_zone.private[0].arn
-    ] : [],
+  route53_private_zone_arn = var.create_private_hosted_zone ? aws_route53_zone.private[0].arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}"
 
-    [
-      "arn:aws:route53:::change/*"
-    ]
-  )
+  route53_zone_arns = [
+    local.route53_public_zone_arn,
+    local.route53_private_zone_arn,
+    "arn:aws:route53:::change/*",
+  ]
 }
 
 # ------- IAM User + Policies (optional) -------

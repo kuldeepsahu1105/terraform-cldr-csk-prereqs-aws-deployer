@@ -95,6 +95,11 @@ create_efs = true
 
 # ------- Hosted Zone (optional) -------
 
-parent_hosted_zone = "clouderapartners.click"
-create_public_hosted_zone = false
+parent_hosted_zone         = "clouderapartners.click"
+create_public_hosted_zone  = false
 create_private_hosted_zone = false
+
+# Used in the Route53 IAM policy when create_*_hosted_zone is false.
+# Replace with your existing zone IDs, or update the policy manually in the AWS console later.
+existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
+existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"

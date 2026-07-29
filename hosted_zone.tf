@@ -1,4 +1,5 @@
 data "aws_route53_zone" "parent" {
+  count        = var.create_public_hosted_zone ? 1 : 0
   name         = var.parent_hosted_zone
   private_zone = false
 }
@@ -16,7 +17,7 @@ resource "aws_route53_zone" "public" {
 resource "aws_route53_record" "public_ns" {
   count = var.create_public_hosted_zone ? 1 : 0
 
-  zone_id = data.aws_route53_zone.parent.zone_id
+  zone_id = data.aws_route53_zone.parent[0].zone_id
 
   name = aws_route53_zone.public[0].name
 

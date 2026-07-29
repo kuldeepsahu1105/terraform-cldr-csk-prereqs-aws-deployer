@@ -187,20 +187,34 @@ variable "create_efs" {
   type        = bool
   default     = false
 }
-#--------Hosted Zone---------------
+# ------- Hosted Zone (optional) -------
 
 variable "parent_hosted_zone" {
-  description = "Existing parent hosted zone"
+  description = "Existing parent public hosted zone to delegate from when create_public_hosted_zone is true"
   type        = string
   default     = "clouderapartners.click"
 }
 
 variable "create_public_hosted_zone" {
-  type    = bool
-  default = true
+  description = "Create a public hosted zone <prefix>.<parent_hosted_zone> and add NS records to the parent zone. When true, existing_public_hosted_zone_id is ignored."
+  type        = bool
+  default     = true
 }
 
 variable "create_private_hosted_zone" {
-  type    = bool
-  default = true
+  description = "Create a private hosted zone <prefix>.<parent_hosted_zone> associated with the VPC. When true, existing_private_hosted_zone_id is ignored."
+  type        = bool
+  default     = true
+}
+
+variable "existing_public_hosted_zone_id" {
+  description = "Existing public hosted zone ID used in the Route53 IAM policy when create_public_hosted_zone is false. Replace placeholder default with your zone ID, or update the policy manually in the AWS console later."
+  type        = string
+  default     = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
+}
+
+variable "existing_private_hosted_zone_id" {
+  description = "Existing private hosted zone ID used in the Route53 IAM policy when create_private_hosted_zone is false. Replace placeholder default with your zone ID, or update the policy manually in the AWS console later."
+  type        = string
+  default     = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"
 }
