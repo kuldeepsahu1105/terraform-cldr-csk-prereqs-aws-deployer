@@ -1,6 +1,6 @@
 # ------- Required -------
 
-prefix     = "phnxai"    # 4-7 characters; used as a name prefix for all resources
+prefix     = "phnxai"    # 4-10 characters; used as a name prefix for all resources
 aws_region = "us-east-1"
 
 # ------- VPC -------
