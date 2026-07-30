@@ -15,12 +15,12 @@ output "vpc_cidr" {
 ########################################
 # Availability Zones
 ########################################
-
+/*
 output "availability_zones" {
   value       = data.aws_availability_zones.csk.names
   description = "AWS Availability Zones"
 }
-
+*/
 ########################################
 # Public Subnets
 ########################################
@@ -92,7 +92,7 @@ output "bastion_ip" {
 
   description = "Bastion Server IP address"
 }
-
+/*
 output "bastion_public_ip" {
   value       = var.create_bastion ? aws_instance.bastion[0].public_ip : ""
   description = "Bastion public IP"
@@ -102,7 +102,7 @@ output "bastion_private_ip" {
   value       = var.create_bastion ? aws_instance.bastion[0].private_ip : ""
   description = "Bastion private IP"
 }
-
+*/
 output "bastion_keypair_name" {
   value       = var.create_bastion ? aws_key_pair.bastion[0].key_name : ""
   description = "Bastion key pair name"
