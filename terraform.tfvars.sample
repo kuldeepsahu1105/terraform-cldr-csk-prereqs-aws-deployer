@@ -1,6 +1,6 @@
 # ------- Required -------
 
-prefix     = "cldr-csk01"    # 4-7 characters; used as a name prefix for all resources
+prefix     = "phnxai"    # 4-7 characters; used as a name prefix for all resources
 aws_region = "us-east-1"
 
 # ------- VPC -------
@@ -76,7 +76,7 @@ create_bastion = true
 
 bastion_ssh_private_key_file = null    # null = auto-generate; or set to e.g. "~/.ssh/id_rsa"
 
-bastion_ssh_allowed_cidrs = ["203.0.113.0/24"]    # CIDRs permitted to reach port 22
+bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]    # CIDRs permitted to reach port 22
 
 # ------- S3 + IAM (optional) -------
 
@@ -94,12 +94,11 @@ create_efs = true
 # Mount targets are created in all private subnets from this module.
 
 # ------- Hosted Zone (optional) -------
-
-parent_hosted_zone         = "clouderapartners.click"
-create_public_hosted_zone  = false
+parent_hosted_zone = "clouderapartners.click"
+create_public_hosted_zone = false
 create_private_hosted_zone = false
 
 # Used in the Route53 IAM policy when create_*_hosted_zone is false.
 # Replace with your existing zone IDs, or update the policy manually in the AWS console later.
-existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
+existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
 existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"

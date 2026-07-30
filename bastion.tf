@@ -61,7 +61,7 @@ resource "tls_private_key" "bastion" {
 # Save the generated private key to a local .pem file
 resource "local_sensitive_file" "bastion_pem_file" {
   count                = var.create_bastion && local.bastion_create_keypair ? 1 : 0
-  filename             = "${path.module}/../${var.prefix}-bastion-ssh-key.pem"
+  filename             = "${path.module}/${var.prefix}-bastion-ssh-key.pem"
   file_permission      = "600"
   directory_permission = "700"
   content              = tls_private_key.bastion[0].private_key_pem

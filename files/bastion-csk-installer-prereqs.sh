@@ -123,7 +123,8 @@ flux --version
 # =============================================================
 log "=== 8. Install kubectl ==="
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.30/deb/Release.key \
-  | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  | gpg --batch --yes --dearmor \
+  -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
 echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.30/deb/ /" \
   | tee /etc/apt/sources.list.d/kubernetes.list
 apt-get update
@@ -145,31 +146,42 @@ k9s version
 # 10. Install Caddy
 # =============================================================
 log "=== 10. Install Caddy ==="
+install -d -m 0755 /usr/share/keyrings
+rm -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
-  | gpg --dearmor -o /etc/apt/keyrings/caddy-stable-archive-keyring.gpg
+  | gpg --batch --yes --dearmor \
+  -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
-  | tee /etc/apt/sources.list.d/caddy-stable.list
-apt-get update
+  > /etc/apt/sources.list.d/caddy-stable.list
+apt-get update -y
 apt-get install -y caddy
-# Create drop-in config directory for modular Caddyfile snippets
-mkdir -p /etc/caddy/Caddyfile.d
-chmod 755 /etc/caddy/Caddyfile.d
+install -d -m 0755 /etc/caddy/Caddyfile.d
 caddy version
 
 # =============================================================
 # 11. Auto-activate venv on login for ubuntu user
 # =============================================================
-log "=== 11. Configure venv auto-activation for ubuntu user ==="
-
-BASHRC="/home/ubuntu/.bashrc"
-ACTIVATE_LINE="source ${VENV_DIR}/bin/activate"
-
-if ! grep -qF "${ACTIVATE_LINE}" "${BASHRC}" 2>/dev/null; then
-  cat >> "${BASHRC}" <<EOF
-
+log "=== 11. Configure venv auto-activation for all users ==="
+# =============================================================
+# 11. Auto-activate venv on login for all users
+# =============================================================
+log "=== 11. Configure venv auto-activation for all users ==="
+cat > /etc/profile.d/csk-venv.sh <<EOF
 # Activate CSK Python virtual environment
-${ACTIVATE_LINE}
-EOF
+if [ -z "\${VIRTUAL_ENV:-}" ] && [ -f "${VENV_DIR}/bin/activate" ]; then
+    source "${VENV_DIR}/bin/activate"
 fi
+EOF
+chmod 644 /etc/profile.d/csk-venv.sh
+# Ensure venv prefix survives distro .bashrc overwriting PS1
+for rc in /root/.bashrc /home/ubuntu/.bashrc; do
+  if ! grep -qF 'PS1="(csk-venv) \$PS1"' "${rc}" 2>/dev/null; then
+    cat >> "${rc}" <<'EOF'
+if [ -n "$VIRTUAL_ENV" ]; then
+    PS1="(csk-venv) $PS1"
+fi
+EOF
+  fi
+done
 
 log "=== Provisioning complete ==="

@@ -93,7 +93,6 @@ output "bastion_ip" {
   description = "Bastion Server IP address"
 }
 
-/*
 output "bastion_public_ip" {
   value       = var.create_bastion ? aws_instance.bastion[0].public_ip : ""
   description = "Bastion public IP"
@@ -103,11 +102,20 @@ output "bastion_private_ip" {
   value       = var.create_bastion ? aws_instance.bastion[0].private_ip : ""
   description = "Bastion private IP"
 }
-*/
 
 output "bastion_keypair_name" {
   value       = var.create_bastion ? aws_key_pair.bastion[0].key_name : ""
   description = "Bastion key pair name"
+}
+
+output "bastion_ssh_key_file" {
+  value       = var.create_bastion && local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file
+  description = "Path to the bastion SSH private key file"
+}
+
+output "bastion_ssh_login_command" {
+  value       = var.create_bastion ? "ssh -i ${local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file} ubuntu@${aws_instance.bastion[0].public_ip}" : ""
+  description = "SSH command to log in to the bastion host"
 }
 
 ########################################
