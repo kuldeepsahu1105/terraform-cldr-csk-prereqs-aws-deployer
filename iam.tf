@@ -20,6 +20,8 @@ locals {
   iam_csk_instance_profile_arns = [
     "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${var.prefix}-csk-*",
   ]
+
+  vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -58,19 +60,39 @@ data "aws_iam_policy_document" "ccf_restricted" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
-    sid    = "EC2VpcScoped"
     effect = "Allow"
 
     actions = [
       "ec2:AssignPrivateIpAddresses",
+      "ec2:AttachNetworkInterface",
+      "ec2:AttachVolume",
       "ec2:AuthorizeSecurityGroupEgress",
       "ec2:AuthorizeSecurityGroupIngress",
+      "ec2:CreateNetworkInterface",
+      "ec2:DeleteInternetGateway",
+      "ec2:DeleteNatGateway",
       "ec2:DeleteNetworkInterface",
+      "ec2:DeleteRoute",
+      "ec2:DeleteRouteTable",
       "ec2:DeleteSecurityGroup",
+      "ec2:DeleteSubnet",
+      "ec2:DeleteVpc",
+      "ec2:DetachInternetGateway",
+      "ec2:DetachNetworkInterface",
+      "ec2:DetachVolume",
+      "ec2:DisassociateRouteTable",
+      "ec2:GetConsoleScreenshot",
+      "ec2:ModifyInstanceAttribute",
       "ec2:ModifyNetworkInterfaceAttribute",
+      "ec2:RebootInstances",
+      "ec2:RequestSpotInstances",
       "ec2:RevokeSecurityGroupEgress",
       "ec2:RevokeSecurityGroupIngress",
-      "ec2:UnassignPrivateIpAddresses"
+      "ec2:RunInstances",
+      "ec2:StartInstances",
+      "ec2:StopInstances",
+      "ec2:TerminateInstances",
+      "ec2:UnassignPrivateIpAddresses",
     ]
 
     resources = ["*"]
@@ -78,57 +100,50 @@ data "aws_iam_policy_document" "ccf_restricted" {
     condition {
       test     = "ArnLike"
       variable = "ec2:Vpc"
-      values = [
-        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
-      ]
+      values   = [local.vpc_arn]
     }
   }
 
   statement {
-    sid    = "EC2SecurityGroup"
     effect = "Allow"
 
     actions = [
-      "ec2:CreateSecurityGroup"
+      "ec2:CreateSecurityGroup",
     ]
 
     resources = [
       "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:security-group/*",
-      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+      local.vpc_arn,
     ]
   }
 
   statement {
-    sid    = "EC2SubnetScoped"
     effect = "Allow"
 
     actions = [
       "ec2:CreateNetworkInterface",
       "ec2:RequestSpotInstances",
-      "ec2:RunInstances"
+      "ec2:RunInstances",
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:subnet/*"
+      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:subnet/*",
     ]
 
     condition {
       test     = "ArnLike"
       variable = "ec2:Vpc"
-      values = [
-        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
-      ]
+      values   = [local.vpc_arn]
     }
   }
 
   statement {
-    sid    = "EC2ProvisionOther"
     effect = "Allow"
 
     actions = [
       "ec2:CreateNetworkInterface",
       "ec2:RequestSpotInstances",
-      "ec2:RunInstances"
+      "ec2:RunInstances",
     ]
 
     resources = [
@@ -139,123 +154,27 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:network-interface/*",
       "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:security-group/*",
       "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:spot-instances-request/*",
-      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:volume/*"
+      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:volume/*",
     ]
   }
 
   statement {
-    sid    = "EC2InstanceVpcScoped"
-    effect = "Allow"
-
-    actions = [
-      "ec2:GetConsoleScreenshot",
-      "ec2:ModifyInstanceAttribute",
-      "ec2:RebootInstances",
-      "ec2:StartInstances",
-      "ec2:StopInstances",
-      "ec2:TerminateInstances"
-    ]
-
-    resources = ["*"]
-
-    condition {
-      test     = "ArnLike"
-      variable = "ec2:Vpc"
-      values = [
-        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
-      ]
-    }
-  }
-
-  statement {
-    sid    = "EC2InstanceTagScoped"
-    effect = "Allow"
-
-    actions = [
-      "ec2:GetConsoleScreenshot",
-      "ec2:ModifyInstanceAttribute",
-      "ec2:RebootInstances",
-      "ec2:StartInstances",
-      "ec2:StopInstances",
-      "ec2:TerminateInstances"
-    ]
-
-    resources = ["*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "ec2:ResourceTag/owner"
-      values   = ["taikun"]
-    }
-  }
-
-  statement {
-    sid    = "EC2MultiResourceInstanceTagScoped"
     effect = "Allow"
 
     actions = [
       "ec2:AttachNetworkInterface",
       "ec2:AttachVolume",
       "ec2:DetachNetworkInterface",
-      "ec2:DetachVolume"
-    ]
-
-    resources = [
-      "arn:${data.aws_partition.current.partition}:ec2:*:*:instance/*"
-    ]
-
-    condition {
-      test     = "StringEquals"
-      variable = "ec2:ResourceTag/owner"
-      values   = ["taikun"]
-    }
-  }
-
-  statement {
-    sid    = "EC2InstanceVolumeVpcScoped"
-    effect = "Allow"
-
-    actions = [
-      "ec2:AttachNetworkInterface",
-      "ec2:AttachVolume",
-      "ec2:DetachNetworkInterface",
-      "ec2:DetachVolume"
-    ]
-
-    resources = [
-      "arn:${data.aws_partition.current.partition}:ec2:*:*:instance/*",
-      "arn:${data.aws_partition.current.partition}:ec2:*:*:network-interface/*",
-      "arn:${data.aws_partition.current.partition}:ec2:*:*:volume/*"
-    ]
-
-    condition {
-      test     = "ArnLike"
-      variable = "ec2:Vpc"
-      values = [
-        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
-      ]
-    }
-  }
-
-  statement {
-    sid    = "EC2MultiResourceOther"
-    effect = "Allow"
-
-    actions = [
-      "ec2:AttachNetworkInterface",
-      "ec2:AttachVolume",
-      "ec2:DetachNetworkInterface",
-      "ec2:DetachVolume"
+      "ec2:DetachVolume",
     ]
 
     resources = [
       "arn:${data.aws_partition.current.partition}:ec2:*:*:network-interface/*",
-      "arn:${data.aws_partition.current.partition}:ec2:*:*:volume/*"
+      "arn:${data.aws_partition.current.partition}:ec2:*:*:volume/*",
     ]
   }
 
   statement {
-    sid    = "EC2NoVpcRestriction"
     effect = "Allow"
 
     actions = [
@@ -272,118 +191,45 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "ec2:GetCoipPoolUsage",
       "ec2:ImportKeyPair",
       "ec2:ModifyVolume",
-      "ec2:ReleaseAddress"
+      "ec2:ReleaseAddress",
     ]
 
     resources = ["*"]
   }
 
   statement {
-    sid    = "EC2NetworkDestroyVpcScoped"
-    effect = "Allow"
-
-    actions = [
-      "ec2:DeleteInternetGateway",
-      "ec2:DeleteNatGateway",
-      "ec2:DeleteRoute",
-      "ec2:DeleteRouteTable",
-      "ec2:DeleteSubnet",
-      "ec2:DeleteVpc",
-      "ec2:DetachInternetGateway",
-      "ec2:DisassociateRouteTable"
-    ]
-
-    resources = ["*"]
-
-    condition {
-      test     = "ArnLike"
-      variable = "ec2:Vpc"
-      values = [
-        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
-      ]
-    }
-  }
-
-  statement {
-    sid = "ELB"
-
-    effect = "Allow"
-
-    actions = [
-      "elasticloadbalancing:AddListenerCertificates",
-      "elasticloadbalancing:AddTags",
-      "elasticloadbalancing:CreateListener",
-      "elasticloadbalancing:CreateLoadBalancer",
-      "elasticloadbalancing:CreateRule",
-      "elasticloadbalancing:CreateTargetGroup",
-      "elasticloadbalancing:DeleteListener",
-      "elasticloadbalancing:DeleteLoadBalancer",
-      "elasticloadbalancing:DeleteRule",
-      "elasticloadbalancing:DeleteTargetGroup",
-      "elasticloadbalancing:DeregisterTargets",
-      "elasticloadbalancing:Describe*",
-      "elasticloadbalancing:ModifyListener",
-      "elasticloadbalancing:ModifyLoadBalancerAttributes",
-      "elasticloadbalancing:ModifyRule",
-      "elasticloadbalancing:ModifyTargetGroup",
-      "elasticloadbalancing:ModifyTargetGroupAttributes",
-      "elasticloadbalancing:RegisterTargets",
-      "elasticloadbalancing:RemoveListenerCertificates",
-      "elasticloadbalancing:RemoveTags",
-      "elasticloadbalancing:SetIpAddressType",
-      "elasticloadbalancing:SetSecurityGroups",
-      "elasticloadbalancing:SetSubnets",
-      "elasticloadbalancing:SetWebAcl"
-    ]
-
+    effect    = "Allow"
+    actions   = ["elasticloadbalancing:*"]
     resources = ["*"]
   }
 
   statement {
-    sid = "OtherServices"
-
     effect = "Allow"
 
     actions = [
       "elasticfilesystem:DeleteFileSystem",
       "elasticfilesystem:DeleteMountTarget",
-      "elasticfilesystem:DescribeFileSystems",
-      "elasticfilesystem:DescribeMountTargets",
+      "elasticfilesystem:Describe*",
       "pricing:GetProducts",
       "servicequotas:Get*",
       "servicequotas:List*",
-      "sts:GetCallerIdentity"
+      "sts:GetCallerIdentity",
     ]
 
     resources = ["*"]
   }
+}
+
+data "aws_iam_policy_document" "ccf_restricted_iam" {
+  count = var.create_iam_policies ? 1 : 0
 
   statement {
-    sid = "IAMReadOnly"
-
-    effect = "Allow"
-
-    actions = [
-      "iam:GetInstanceProfile",
-      "iam:GetPolicy",
-      "iam:GetPolicyVersion",
-      "iam:GetRole",
-      "iam:GetRolePolicy",
-      "iam:ListAttachedGroupPolicies",
-      "iam:ListAttachedRolePolicies",
-      "iam:ListAttachedUserPolicies",
-      "iam:ListEntitiesForPolicy",
-      "iam:ListInstanceProfilesForRole",
-      "iam:ListPolicyVersions",
-      "iam:ListRolePolicies"
-    ]
-
+    effect    = "Allow"
+    actions   = ["iam:Get*", "iam:List*"]
     resources = ["*"]
   }
 
   statement {
-    sid = "IAMRoleWrite"
-
     effect = "Allow"
 
     actions = [
@@ -391,20 +237,18 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "iam:DeleteRole",
       "iam:DeleteRolePolicy",
       "iam:PutRolePolicy",
-      "iam:UpdateAssumeRolePolicy"
+      "iam:UpdateAssumeRolePolicy",
     ]
 
     resources = local.iam_csk_role_arns
   }
 
   statement {
-    sid = "IAMAttachDetachPolicy"
-
     effect = "Allow"
 
     actions = [
       "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy"
+      "iam:DetachRolePolicy",
     ]
 
     resources = local.iam_csk_role_arns
@@ -412,47 +256,38 @@ data "aws_iam_policy_document" "ccf_restricted" {
     condition {
       test     = "ArnLike"
       variable = "iam:PolicyARN"
-
-      values = local.iam_csk_policy_arns
+      values   = local.iam_csk_policy_arns
     }
   }
 
   statement {
-    sid = "IAMInstanceProfileWrite"
-
     effect = "Allow"
 
     actions = [
       "iam:AddRoleToInstanceProfile",
       "iam:CreateInstanceProfile",
       "iam:DeleteInstanceProfile",
-      "iam:RemoveRoleFromInstanceProfile"
+      "iam:RemoveRoleFromInstanceProfile",
     ]
 
     resources = local.iam_csk_instance_profile_arns
   }
 
   statement {
-    sid = "IAMPolicyWrite"
-
     effect = "Allow"
 
     actions = [
       "iam:CreatePolicy",
       "iam:CreatePolicyVersion",
-      "iam:DeletePolicy"
+      "iam:DeletePolicy",
     ]
 
     resources = local.iam_csk_policy_arns
   }
 
   statement {
-    sid = "IAMPassRole"
-
-    effect = "Allow"
-
-    actions = ["iam:PassRole"]
-
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
     resources = local.iam_csk_role_arns
 
     condition {
@@ -461,22 +296,15 @@ data "aws_iam_policy_document" "ccf_restricted" {
 
       values = [
         "ec2.amazonaws.com",
-        "elasticloadbalancing.amazonaws.com"
+        "elasticloadbalancing.amazonaws.com",
       ]
     }
   }
 
   statement {
-    sid = "IAMServiceLinkedRole"
-
-    effect = "Allow"
-
-    actions = ["iam:CreateServiceLinkedRole"]
-
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:role/aws-service-role/elasticloadbalancing.amazonaws.com/*",
-      "arn:${data.aws_partition.current.partition}:iam::*:role/aws-service-role/spot.amazonaws.com/*"
-    ]
+    effect    = "Allow"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/aws-service-role/*"]
   }
 }
 
@@ -485,6 +313,13 @@ resource "aws_iam_policy" "ccf_restricted" {
 
   name   = "ccf-restricted-${var.prefix}-policy"
   policy = data.aws_iam_policy_document.ccf_restricted[0].json
+}
+
+resource "aws_iam_policy" "ccf_restricted_iam" {
+  count = var.create_iam_policies ? 1 : 0
+
+  name   = "ccf-restricted-iam-${var.prefix}-policy"
+  policy = data.aws_iam_policy_document.ccf_restricted_iam[0].json
 }
 
 data "aws_iam_policy_document" "route53" {
@@ -590,4 +425,11 @@ resource "aws_iam_user_policy_attachment" "ccf" {
 
   user       = aws_iam_user.restricted[0].name
   policy_arn = aws_iam_policy.ccf_restricted[0].arn
+}
+
+resource "aws_iam_user_policy_attachment" "ccf_iam" {
+  count = var.create_iam_user && var.create_iam_policies ? 1 : 0
+
+  user       = aws_iam_user.restricted[0].name
+  policy_arn = aws_iam_policy.ccf_restricted_iam[0].arn
 }
