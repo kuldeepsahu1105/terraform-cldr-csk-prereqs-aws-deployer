@@ -182,10 +182,10 @@ output "route53_private_zone" {
 
 output "iam_policy_names" {
   value = var.create_iam_policies ? {
-    ccf       = aws_iam_policy.ccf_restricted[0].name
-    ccf_iam   = aws_iam_policy.ccf_restricted_iam[0].name
-    route53   = aws_iam_policy.route53[0].name
-    s3_backup = aws_iam_policy.s3_backup[0].name
+    ec2     = aws_iam_policy.ccf_restricted[0].name
+    iam     = aws_iam_policy.ccf_restricted_iam[0].name
+    route53 = aws_iam_policy.route53[0].name
+    s3      = aws_iam_policy.s3_backup[0].name
   } : {}
 
   description = "Names of the IAM policies created"

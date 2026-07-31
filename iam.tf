@@ -22,6 +22,11 @@ locals {
   ]
 
   vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+
+  iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
+  iam_policy_iam_name   = "ccf-restricted-${var.prefix}-iam-policy"
+  iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
+  iam_policy_s3_name    = "ccf-restricted-${var.prefix}-s3-policy"
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -311,14 +316,14 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
 resource "aws_iam_policy" "ccf_restricted" {
   count = var.create_iam_policies ? 1 : 0
 
-  name   = "ccf-restricted-${var.prefix}-policy"
+  name   = local.iam_policy_ec2_name
   policy = data.aws_iam_policy_document.ccf_restricted[0].json
 }
 
 resource "aws_iam_policy" "ccf_restricted_iam" {
   count = var.create_iam_policies ? 1 : 0
 
-  name   = "ccf-restricted-iam-${var.prefix}-policy"
+  name   = local.iam_policy_iam_name
   policy = data.aws_iam_policy_document.ccf_restricted_iam[0].json
 }
 
@@ -356,7 +361,7 @@ data "aws_iam_policy_document" "route53" {
 resource "aws_iam_policy" "route53" {
   count = var.create_iam_policies ? 1 : 0
 
-  name   = "ccf-route53-${var.prefix}-policy"
+  name   = local.iam_policy_route53_name
   policy = data.aws_iam_policy_document.route53[count.index].json
 }
 
@@ -402,7 +407,7 @@ data "aws_iam_policy_document" "s3_backup" {
 resource "aws_iam_policy" "s3_backup" {
   count = var.create_iam_policies ? 1 : 0
 
-  name   = "ccf-s3-backup-${var.prefix}-policy"
+  name   = local.iam_policy_s3_name
   policy = data.aws_iam_policy_document.s3_backup[count.index].json
 }
 

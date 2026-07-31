@@ -179,6 +179,7 @@ resource "null_resource" "bastion_ready" {
   provisioner "remote-exec" {
     inline = [
       "cloud-init status --wait",
+      "bash -c 'set -euo pipefail; if ! command -v aws >/dev/null 2>&1; then case \"$(uname -m)\" in x86_64) AWSCLI_ARCH=x86_64 ;; aarch64) AWSCLI_ARCH=aarch64 ;; *) echo \"Unsupported architecture: $(uname -m)\" >&2; exit 1 ;; esac; curl -fsSL \"https://awscli.amazonaws.com/awscli-exe-linux-$${AWSCLI_ARCH}.zip\" -o /tmp/awscliv2.zip; sudo apt-get install -y unzip; unzip -q /tmp/awscliv2.zip -d /tmp; sudo /tmp/aws/install --update; rm -rf /tmp/awscliv2.zip /tmp/aws; fi; aws --version'",
     ]
   }
 }
