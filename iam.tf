@@ -27,6 +27,9 @@ locals {
   iam_policy_iam_name   = "ccf-restricted-${var.prefix}-iam-policy"
   iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
   iam_policy_s3_name    = "ccf-restricted-${var.prefix}-s3-policy"
+
+  # TerminateInstances does not populate ec2:Vpc; scope instances by resource tag instead.
+  ec2_instance_owner_tag_values = distinct([var.owner, "taikun"])
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -69,8 +72,6 @@ data "aws_iam_policy_document" "ccf_restricted" {
 
     actions = [
       "ec2:AssignPrivateIpAddresses",
-      "ec2:AttachNetworkInterface",
-      "ec2:AttachVolume",
       "ec2:AuthorizeSecurityGroupEgress",
       "ec2:AuthorizeSecurityGroupIngress",
       "ec2:CreateNetworkInterface",
@@ -83,20 +84,12 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "ec2:DeleteSubnet",
       "ec2:DeleteVpc",
       "ec2:DetachInternetGateway",
-      "ec2:DetachNetworkInterface",
-      "ec2:DetachVolume",
       "ec2:DisassociateRouteTable",
-      "ec2:GetConsoleScreenshot",
-      "ec2:ModifyInstanceAttribute",
       "ec2:ModifyNetworkInterfaceAttribute",
-      "ec2:RebootInstances",
       "ec2:RequestSpotInstances",
       "ec2:RevokeSecurityGroupEgress",
       "ec2:RevokeSecurityGroupIngress",
       "ec2:RunInstances",
-      "ec2:StartInstances",
-      "ec2:StopInstances",
-      "ec2:TerminateInstances",
       "ec2:UnassignPrivateIpAddresses",
     ]
 
@@ -106,6 +99,33 @@ data "aws_iam_policy_document" "ccf_restricted" {
       test     = "ArnLike"
       variable = "ec2:Vpc"
       values   = [local.vpc_arn]
+    }
+  }
+
+  statement {
+    effect = "Allow"
+
+    actions = [
+      "ec2:AttachNetworkInterface",
+      "ec2:AttachVolume",
+      "ec2:DetachNetworkInterface",
+      "ec2:DetachVolume",
+      "ec2:GetConsoleScreenshot",
+      "ec2:ModifyInstanceAttribute",
+      "ec2:RebootInstances",
+      "ec2:StartInstances",
+      "ec2:StopInstances",
+      "ec2:TerminateInstances",
+    ]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:instance/*",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:ResourceTag/owner"
+      values   = local.ec2_instance_owner_tag_values
     }
   }
 
