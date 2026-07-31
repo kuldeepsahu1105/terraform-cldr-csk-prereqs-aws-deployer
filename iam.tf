@@ -26,10 +26,10 @@ locals {
   iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
   iam_policy_iam_name   = "ccf-restricted-${var.prefix}-iam-policy"
   iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
-  iam_policy_s3_name    = "ccf-restricted-${var.prefix}-s3-policy"
+  iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
 
-  # TerminateInstances does not populate ec2:Vpc; scope instances by resource tag instead.
-  ec2_instance_owner_tag_values = distinct([var.owner, "taikun"])
+  # TerminateInstances uses resource tags, not ec2:Vpc, for authorization context.
+  ec2_instance_name_tag_pattern = "${var.prefix}-csk-*"
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -106,11 +106,6 @@ data "aws_iam_policy_document" "ccf_restricted" {
     effect = "Allow"
 
     actions = [
-      "ec2:AttachNetworkInterface",
-      "ec2:AttachVolume",
-      "ec2:DetachNetworkInterface",
-      "ec2:DetachVolume",
-      "ec2:GetConsoleScreenshot",
       "ec2:ModifyInstanceAttribute",
       "ec2:RebootInstances",
       "ec2:StartInstances",
@@ -118,14 +113,32 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "ec2:TerminateInstances",
     ]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:instance/*",
-    ]
+    resources = ["*"]
 
     condition {
-      test     = "StringEquals"
-      variable = "ec2:ResourceTag/owner"
-      values   = local.ec2_instance_owner_tag_values
+      test     = "StringLike"
+      variable = "ec2:ResourceTag/Name"
+      values   = [local.ec2_instance_name_tag_pattern]
+    }
+  }
+
+  statement {
+    effect = "Allow"
+
+    actions = [
+      "ec2:AttachNetworkInterface",
+      "ec2:AttachVolume",
+      "ec2:DetachNetworkInterface",
+      "ec2:DetachVolume",
+      "ec2:GetConsoleScreenshot",
+    ]
+
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "ec2:ResourceTag/Name"
+      values   = [local.ec2_instance_name_tag_pattern]
     }
   }
 

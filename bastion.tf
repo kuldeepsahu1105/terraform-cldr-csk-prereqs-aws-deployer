@@ -147,9 +147,8 @@ resource "aws_instance" "bastion" {
   }
 
   tags = {
-    Name  = local.bastion_name
-    Role  = "bastion"
-    owner = var.owner
+    Name = local.bastion_name
+    Role = "bastion"
   }
 
   lifecycle {
