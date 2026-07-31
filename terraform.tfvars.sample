@@ -3,6 +3,10 @@
 prefix     = "phnxai"    # 4-10 characters; used as a name prefix for all resources
 aws_region = "us-east-1"
 
+tags = {
+  Owner = "coe-pse-apac"
+}
+
 # ------- VPC -------
 
 # vpc_name = "csk01-csk-vpc"    # Defaults to "<prefix>-csk-vpc"

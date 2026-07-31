@@ -40,10 +40,9 @@ resource "aws_iam_user" "restricted" {
   name = local.iam_user_name
   path = "/"
 
-  tags = {
-    Name  = local.iam_user_name
-    Owner = var.owner
-  }
+  tags = merge(local.common_tags, {
+    Name = local.iam_user_name
+  })
 }
 
 resource "aws_iam_access_key" "aws_keys" {
@@ -64,7 +63,7 @@ ${aws_iam_user.restricted[0].name},${aws_iam_access_key.aws_keys[0].id},${aws_ia
 EOF
 }
 
-data "aws_iam_policy_document" "ccf_restricted" {
+data "aws_iam_policy_document" "ccf_restricted_ec2" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
@@ -346,11 +345,15 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
   }
 }
 
-resource "aws_iam_policy" "ccf_restricted" {
+resource "aws_iam_policy" "ccf_restricted_ec2" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = local.iam_policy_ec2_name
-  policy = data.aws_iam_policy_document.ccf_restricted[0].json
+  policy = data.aws_iam_policy_document.ccf_restricted_ec2[0].json
+
+  tags = merge(local.common_tags, {
+    Name = local.iam_policy_ec2_name
+  })
 }
 
 resource "aws_iam_policy" "ccf_restricted_iam" {
@@ -358,9 +361,13 @@ resource "aws_iam_policy" "ccf_restricted_iam" {
 
   name   = local.iam_policy_iam_name
   policy = data.aws_iam_policy_document.ccf_restricted_iam[0].json
+
+  tags = merge(local.common_tags, {
+    Name = local.iam_policy_iam_name
+  })
 }
 
-data "aws_iam_policy_document" "route53" {
+data "aws_iam_policy_document" "ccf_restricted_route53" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
@@ -391,14 +398,18 @@ data "aws_iam_policy_document" "route53" {
   }
 }
 
-resource "aws_iam_policy" "route53" {
+resource "aws_iam_policy" "ccf_restricted_route53" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = local.iam_policy_route53_name
-  policy = data.aws_iam_policy_document.route53[count.index].json
+  policy = data.aws_iam_policy_document.ccf_restricted_route53[count.index].json
+
+  tags = merge(local.common_tags, {
+    Name = local.iam_policy_route53_name
+  })
 }
 
-data "aws_iam_policy_document" "s3_backup" {
+data "aws_iam_policy_document" "ccf_restricted_s3" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
@@ -437,35 +448,39 @@ data "aws_iam_policy_document" "s3_backup" {
   }
 }
 
-resource "aws_iam_policy" "s3_backup" {
+resource "aws_iam_policy" "ccf_restricted_s3" {
   count = var.create_iam_policies ? 1 : 0
 
   name   = local.iam_policy_s3_name
-  policy = data.aws_iam_policy_document.s3_backup[count.index].json
+  policy = data.aws_iam_policy_document.ccf_restricted_s3[count.index].json
+
+  tags = merge(local.common_tags, {
+    Name = local.iam_policy_s3_name
+  })
 }
 
-resource "aws_iam_user_policy_attachment" "s3_backup" {
+resource "aws_iam_user_policy_attachment" "ccf_restricted_s3" {
   count = var.create_iam_user && var.create_iam_policies ? 1 : 0
 
   user       = aws_iam_user.restricted[0].name
-  policy_arn = aws_iam_policy.s3_backup[0].arn
+  policy_arn = aws_iam_policy.ccf_restricted_s3[0].arn
 }
 
-resource "aws_iam_user_policy_attachment" "route53" {
+resource "aws_iam_user_policy_attachment" "ccf_restricted_route53" {
   count = var.create_iam_user && var.create_iam_policies ? 1 : 0
 
   user       = aws_iam_user.restricted[0].name
-  policy_arn = aws_iam_policy.route53[0].arn
+  policy_arn = aws_iam_policy.ccf_restricted_route53[0].arn
 }
 
-resource "aws_iam_user_policy_attachment" "ccf" {
+resource "aws_iam_user_policy_attachment" "ccf_restricted_ec2" {
   count = var.create_iam_user && var.create_iam_policies ? 1 : 0
 
   user       = aws_iam_user.restricted[0].name
-  policy_arn = aws_iam_policy.ccf_restricted[0].arn
+  policy_arn = aws_iam_policy.ccf_restricted_ec2[0].arn
 }
 
-resource "aws_iam_user_policy_attachment" "ccf_iam" {
+resource "aws_iam_user_policy_attachment" "ccf_restricted_iam" {
   count = var.create_iam_user && var.create_iam_policies ? 1 : 0
 
   user       = aws_iam_user.restricted[0].name

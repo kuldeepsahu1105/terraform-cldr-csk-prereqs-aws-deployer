@@ -9,9 +9,9 @@ resource "aws_route53_zone" "public" {
 
   name = "${var.prefix}.${var.parent_hosted_zone}"
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = "${var.prefix}.${var.parent_hosted_zone}"
-  }
+  })
 }
 
 resource "aws_route53_record" "public_ns" {
@@ -37,7 +37,7 @@ resource "aws_route53_zone" "private" {
     vpc_id = aws_vpc.csk.id
   }
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = "${var.prefix}.${var.parent_hosted_zone}"
-  }
+  })
 }

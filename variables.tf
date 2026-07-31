@@ -30,9 +30,16 @@ variable "aws_region" {
 
 variable "owner" {
   type        = string
-  description = "Owner tag for all resources"
+  description = "Owner tag value merged into common tags when not set in var.tags"
   default     = "coe-pse-apac"
 }
+
+variable "tags" {
+  type        = map(string)
+  description = "Common tags applied to all resources created by this module"
+  default     = {}
+}
+
 # ------- VPC -------
 
 variable "vpc_name" {

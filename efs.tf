@@ -7,9 +7,9 @@ resource "aws_security_group" "efs" {
   description = "EFS NFS access [${var.prefix}]"
   vpc_id      = aws_vpc.csk.id
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = "${var.prefix}-ccf-awc-efs-sg"
-  }
+  })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "efs_vpc" {
@@ -49,9 +49,9 @@ resource "aws_efs_file_system" "ccf_awc" {
   creation_token = local.efs_name
   encrypted      = true
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = local.efs_name
-  }
+  })
 }
 
 resource "aws_efs_mount_target" "ccf_awc" {

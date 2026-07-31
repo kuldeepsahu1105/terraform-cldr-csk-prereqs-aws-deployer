@@ -44,6 +44,7 @@ locals {
   s3_bucket_full_name = var.s3_bucket_name != "" ? lower("ccf-${var.prefix}-${var.s3_bucket_name}") : ""
   iam_user_name       = "${var.prefix}-csk-ccf-awc-restricted"
   efs_name            = "${var.prefix}-ccf-awc-efs"
+  common_tags         = merge({ Owner = var.owner }, var.tags)
 }
 
 # ------- VPC -------
@@ -53,7 +54,7 @@ resource "aws_vpc" "csk" {
   enable_dns_hostnames = true
   enable_dns_support   = true
 
-  tags = { Name = local.vpc_name }
+  tags = merge(local.common_tags, { Name = local.vpc_name })
 }
 
 # ------- AWS Public Network infrastructure -------
@@ -66,7 +67,7 @@ resource "aws_internet_gateway" "csk" {
 
   vpc_id = aws_vpc.csk.id
 
-  tags = { Name = "${var.prefix}-csk-igw" }
+  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-igw" })
 }
 
 # Public Subnets
@@ -78,7 +79,7 @@ resource "aws_subnet" "csk_public" {
   map_public_ip_on_launch = true
   availability_zone       = each.value.az
 
-  tags = merge(each.value.tags, { Name = each.value.name })
+  tags = merge(local.common_tags, each.value.tags, { Name = each.value.name })
 }
 
 resource "aws_route_table" "csk_public" {
@@ -86,7 +87,7 @@ resource "aws_route_table" "csk_public" {
 
   vpc_id = aws_vpc.csk.id
 
-  tags = { Name = format("%s-%02d", local.rt_public_name, index(local.public_subnets, each.value) + 1) }
+  tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_public_name, index(local.public_subnets, each.value) + 1) })
 
   route {
     cidr_block = "0.0.0.0/0"
@@ -112,7 +113,7 @@ resource "aws_eip" "csk" {
 
   domain = "vpc"
 
-  tags = { Name = format("%s-%02d", local.nat_name, index(local.public_subnets, each.value) + 1) }
+  tags = merge(local.common_tags, { Name = format("%s-%02d", local.nat_name, index(local.public_subnets, each.value) + 1) })
 }
 
 resource "aws_nat_gateway" "csk" {
@@ -122,7 +123,7 @@ resource "aws_nat_gateway" "csk" {
   allocation_id     = aws_eip.csk[each.key].id
   connectivity_type = "public"
 
-  tags = { Name = format("%s-%02d", local.nat_name, tonumber(each.key) + 1) }
+  tags = merge(local.common_tags, { Name = format("%s-%02d", local.nat_name, tonumber(each.key) + 1) })
 
   depends_on = [aws_internet_gateway.csk]
 }
@@ -139,6 +140,7 @@ resource "aws_subnet" "csk_private" {
   availability_zone       = each.value.az
 
   tags = merge(
+    local.common_tags,
     each.value.tags,
     {
       Name                              = each.value.name
@@ -156,7 +158,7 @@ resource "aws_route_table" "csk_private" {
 
   vpc_id = aws_vpc.csk.id
 
-  tags = { Name = format("%s-%02d", local.rt_private_name, index(local.private_subnets, each.value) + 1) }
+  tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_private_name, index(local.private_subnets, each.value) + 1) })
 
   dynamic "route" {
     for_each = length(aws_nat_gateway.csk) > 0 ? [1] : []
@@ -183,7 +185,7 @@ resource "aws_security_group" "csk" {
   name        = local.sg_intra_name
   description = "Intra-cluster traffic [${var.prefix}]"
 
-  tags = { Name = local.sg_intra_name }
+  tags = merge(local.common_tags, { Name = local.sg_intra_name })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "csk" {
@@ -192,7 +194,7 @@ resource "aws_vpc_security_group_ingress_rule" "csk" {
   ip_protocol                  = "-1"
   referenced_security_group_id = aws_security_group.csk.id
 
-  tags = { Name = "${var.prefix}-csk-intra" }
+  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-intra" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "csk" {
@@ -201,7 +203,7 @@ resource "aws_vpc_security_group_egress_rule" "csk" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 
-  tags = { Name = "${var.prefix}-csk-egress" }
+  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-egress" })
 }
 
 # ------- S3 Bucket (optional) -------
@@ -211,7 +213,7 @@ resource "aws_s3_bucket" "csk" {
 
   bucket = local.s3_bucket_full_name
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = local.s3_bucket_full_name
-  }
+  })
 }

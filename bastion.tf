@@ -78,6 +78,10 @@ resource "aws_key_pair" "bastion" {
   count      = var.create_bastion ? 1 : 0
   key_name   = local.bastion_keypair_name
   public_key = trimspace(data.tls_public_key.bastion[0].public_key_openssh)
+
+  tags = merge(local.common_tags, {
+    Name = local.bastion_keypair_name
+  })
 }
 
 # =============================================
@@ -90,7 +94,7 @@ resource "aws_security_group" "bastion" {
   description = "SSH access to bastion host [${var.prefix}]"
   vpc_id      = aws_vpc.csk.id
 
-  tags = { Name = local.bastion_sg_name }
+  tags = merge(local.common_tags, { Name = local.bastion_sg_name })
 }
 
 # One ingress rule per allowed CIDR — mirrors the pattern in the cluster-manager module.
@@ -104,7 +108,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
   from_port         = 22
   to_port           = 22
 
-  tags = { Name = "${local.bastion_sg_name}-ssh" }
+  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-ssh" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "bastion" {
@@ -114,7 +118,7 @@ resource "aws_vpc_security_group_egress_rule" "bastion" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 
-  tags = { Name = "${local.bastion_sg_name}-egress" }
+  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-egress" })
 }
 
 # =============================================
@@ -146,10 +150,10 @@ resource "aws_instance" "bastion" {
     delete_on_termination = true
   }
 
-  tags = {
+  tags = merge(local.common_tags, {
     Name = local.bastion_name
     Role = "bastion"
-  }
+  })
 
   lifecycle {
     precondition {
