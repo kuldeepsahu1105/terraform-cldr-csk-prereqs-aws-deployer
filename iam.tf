@@ -144,6 +144,30 @@ data "aws_iam_policy_document" "ccf_restricted" {
   }
 
   statement {
+    sid    = "EC2InstanceVpcScoped"
+    effect = "Allow"
+
+    actions = [
+      "ec2:GetConsoleScreenshot",
+      "ec2:ModifyInstanceAttribute",
+      "ec2:RebootInstances",
+      "ec2:StartInstances",
+      "ec2:StopInstances",
+      "ec2:TerminateInstances"
+    ]
+
+    resources = ["*"]
+
+    condition {
+      test     = "ArnLike"
+      variable = "ec2:Vpc"
+      values = [
+        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+      ]
+    }
+  }
+
+  statement {
     sid    = "EC2InstanceTagScoped"
     effect = "Allow"
 
@@ -184,6 +208,32 @@ data "aws_iam_policy_document" "ccf_restricted" {
       test     = "StringEquals"
       variable = "ec2:ResourceTag/owner"
       values   = ["taikun"]
+    }
+  }
+
+  statement {
+    sid    = "EC2InstanceVolumeVpcScoped"
+    effect = "Allow"
+
+    actions = [
+      "ec2:AttachNetworkInterface",
+      "ec2:AttachVolume",
+      "ec2:DetachNetworkInterface",
+      "ec2:DetachVolume"
+    ]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ec2:*:*:instance/*",
+      "arn:${data.aws_partition.current.partition}:ec2:*:*:network-interface/*",
+      "arn:${data.aws_partition.current.partition}:ec2:*:*:volume/*"
+    ]
+
+    condition {
+      test     = "ArnLike"
+      variable = "ec2:Vpc"
+      values = [
+        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+      ]
     }
   }
 
@@ -229,6 +279,32 @@ data "aws_iam_policy_document" "ccf_restricted" {
   }
 
   statement {
+    sid    = "EC2NetworkDestroyVpcScoped"
+    effect = "Allow"
+
+    actions = [
+      "ec2:DeleteInternetGateway",
+      "ec2:DeleteNatGateway",
+      "ec2:DeleteRoute",
+      "ec2:DeleteRouteTable",
+      "ec2:DeleteSubnet",
+      "ec2:DeleteVpc",
+      "ec2:DetachInternetGateway",
+      "ec2:DisassociateRouteTable"
+    ]
+
+    resources = ["*"]
+
+    condition {
+      test     = "ArnLike"
+      variable = "ec2:Vpc"
+      values = [
+        "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+      ]
+    }
+  }
+
+  statement {
     sid = "ELB"
 
     effect = "Allow"
@@ -269,6 +345,8 @@ data "aws_iam_policy_document" "ccf_restricted" {
     effect = "Allow"
 
     actions = [
+      "elasticfilesystem:DeleteFileSystem",
+      "elasticfilesystem:DeleteMountTarget",
       "elasticfilesystem:DescribeFileSystems",
       "elasticfilesystem:DescribeMountTargets",
       "pricing:GetProducts",
@@ -417,6 +495,7 @@ data "aws_iam_policy_document" "route53" {
     effect = "Allow"
 
     actions = [
+      "route53:DeleteHostedZone",
       "route53:GetHostedZone",
       "route53:ListResourceRecordSets",
       "route53:ChangeResourceRecordSets",
@@ -456,6 +535,7 @@ data "aws_iam_policy_document" "s3_backup" {
     effect = "Allow"
 
     actions = [
+      "s3:DeleteBucket",
       "s3:ListBucket"
     ]
 
