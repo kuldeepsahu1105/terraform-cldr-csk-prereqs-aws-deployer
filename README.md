@@ -1,4 +1,4 @@
-# AWS Network Infrastructure for CSK & CCF
+# Pre-reqs AWS Network Infrastructure for CSK & CCF setup
 
 Terraform root module that provisions the AWS VPC and networking prerequisites required to install **Cloudera Service for Kubernetes (CSK)** and **Cloudera Cloud Factory (CCF)**. It creates a production-ready private network topology that serves as the foundation for all subsequent CSK and CCF infrastructure.
 
@@ -213,18 +213,11 @@ These values are passed as inputs to the CSK cluster-manager (`csk-cluster-manag
 ```bash
 Outputs:
 
-bastion_ip = "44.204.213.215"
-bastion_keypair_name = "phnxai-csk-bastion-keypair"
-bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
-bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
-efs_id = "fs-08d0078da18b6d50a"
-iam_policy_names = tomap({
-  "ccf_restricted_ec2" = "ccf-restricted-phnxai-ec2-policy"
-  "ccf_restricted_iam" = "ccf-restricted-phnxai-iam-policy"
-  "ccf_restricted_route53" = "ccf-restricted-phnxai-route53-policy"
-  "ccf_restricted_s3" = "ccf-restricted-phnxai-s3-policy"
-})
-iam_user_name = "phnxai-csk-ccf-awc-restricted"
+s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
+s3_bucket_name = "ccf-phnxai-ccf-artifacts"
+
+vpc_cidr = "10.0.0.0/16"
+vpc_id = "vpc-0177f94dcc0cf042e"
 private_subnets = [
   {
     "id" = "subnet-00e74f7392aab52a2"
@@ -237,11 +230,30 @@ public_subnets = [
     "name" = "phnxai-csk-public-01"
   },
 ]
-s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
-s3_bucket_name = "ccf-phnxai-ccf-artifacts"
-vpc_cidr = "10.0.0.0/16"
-vpc_id = "vpc-0177f94dcc0cf042e"
 
+bastion_ip = "44.204.213.215"
+bastion_keypair_name = "phnxai-csk-bastion-keypair"
+bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
+bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
+
+efs_id = "fs-08d0078da18b6d50a"
+
+iam_user_name = "phnxai-csk-ccf-awc-restricted"
+iam_policy_names = tomap({
+  "ccf_restricted_ec2" = "ccf-restricted-phnxai-ec2-policy"
+  "ccf_restricted_iam" = "ccf-restricted-phnxai-iam-policy"
+  "ccf_restricted_route53" = "ccf-restricted-phnxai-route53-policy"
+  "ccf_restricted_s3" = "ccf-restricted-phnxai-s3-policy"
+})
+
+route53_private_zone = {
+  "id" = "Z06922422S0KREL0I3VO6"
+  "name" = "test.clouderapartners.click"
+}
+route53_public_zone = {
+  "id" = "Z06112133EUA6PKBRLGA9"
+  "name" = "test.clouderapartners.click"
+}
 ```
 
 ## Bastion Host
