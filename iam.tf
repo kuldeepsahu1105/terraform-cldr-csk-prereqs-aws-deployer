@@ -8,6 +8,18 @@ locals {
     local.route53_private_zone_arn,
     "arn:aws:route53:::change/*",
   ]
+
+  iam_csk_role_arns = [
+    "arn:${data.aws_partition.current.partition}:iam::*:role/${var.prefix}-csk-*",
+  ]
+
+  iam_csk_policy_arns = [
+    "arn:${data.aws_partition.current.partition}:iam::*:policy/${var.prefix}-csk-*",
+  ]
+
+  iam_csk_instance_profile_arns = [
+    "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${var.prefix}-csk-*",
+  ]
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -304,10 +316,7 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "iam:UpdateAssumeRolePolicy"
     ]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr-csk-*",
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr/csk/*"
-    ]
+    resources = local.iam_csk_role_arns
   }
 
   statement {
@@ -320,19 +329,13 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "iam:DetachRolePolicy"
     ]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr-csk-*",
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr/csk/*"
-    ]
+    resources = local.iam_csk_role_arns
 
     condition {
       test     = "ArnLike"
       variable = "iam:PolicyARN"
 
-      values = [
-        "arn:${data.aws_partition.current.partition}:iam::*:policy/cldr-csk-*",
-        "arn:${data.aws_partition.current.partition}:iam::*:policy/cldr/csk/*"
-      ]
+      values = local.iam_csk_policy_arns
     }
   }
 
@@ -348,10 +351,7 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "iam:RemoveRoleFromInstanceProfile"
     ]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/cldr-csk-*",
-      "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/cldr/csk/*"
-    ]
+    resources = local.iam_csk_instance_profile_arns
   }
 
   statement {
@@ -365,10 +365,7 @@ data "aws_iam_policy_document" "ccf_restricted" {
       "iam:DeletePolicy"
     ]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:policy/cldr-csk-*",
-      "arn:${data.aws_partition.current.partition}:iam::*:policy/cldr/csk/*"
-    ]
+    resources = local.iam_csk_policy_arns
   }
 
   statement {
@@ -378,10 +375,7 @@ data "aws_iam_policy_document" "ccf_restricted" {
 
     actions = ["iam:PassRole"]
 
-    resources = [
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr-csk-*",
-      "arn:${data.aws_partition.current.partition}:iam::*:role/cldr/csk/*"
-    ]
+    resources = local.iam_csk_role_arns
 
     condition {
       test     = "StringEquals"
