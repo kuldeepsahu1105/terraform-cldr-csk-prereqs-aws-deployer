@@ -213,50 +213,34 @@ These values are passed as inputs to the CSK cluster-manager (`csk-cluster-manag
 ```bash
 Outputs:
 
-availability_zones = tolist([
-  "ap-southeast-2a",
-  "ap-southeast-2b",
-  "ap-southeast-2c",
-])
-
-vpc_id = "vpc-0613ef3c8b36dd1e6"
-vpc_cidr = "10.0.0.0/16"
+bastion_ip = "44.204.213.215"
+bastion_keypair_name = "phnxai-csk-bastion-keypair"
+bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
+bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
+efs_id = "fs-08d0078da18b6d50a"
+iam_policy_names = tomap({
+  "ccf_restricted_ec2" = "ccf-restricted-phnxai-ec2-policy"
+  "ccf_restricted_iam" = "ccf-restricted-phnxai-iam-policy"
+  "ccf_restricted_route53" = "ccf-restricted-phnxai-route53-policy"
+  "ccf_restricted_s3" = "ccf-restricted-phnxai-s3-policy"
+})
+iam_user_name = "phnxai-csk-ccf-awc-restricted"
 private_subnets = [
   {
-    "id" = "subnet-07fb171674e26d75a"
-    "name" = "test-csk-private-01"
+    "id" = "subnet-00e74f7392aab52a2"
+    "name" = "phnxai-csk-private-01"
   },
 ]
 public_subnets = [
   {
-    "id" = "subnet-095a804467dab9321"
-    "name" = "test-csk-public-01"
+    "id" = "subnet-00c50c604bebaf19d"
+    "name" = "phnxai-csk-public-01"
   },
 ]
-
-bastion_ip = "13.236.68.167"
-bastion_keypair_name = "test-csk-bastion-keypair"
-
-iam_user_name = "test-csk-ccf-awc-restricted"
-iam_policy_names = {
-  ccf       = "ccf-restricted-test-policy"
-  route53   = "ccf-route53-test-policy"
-  s3_backup = "ccf-s3-backup-test-policy"
-}
-
-s3_bucket_name = "ccf-test-ccf-artifacts"
-s3_bucket_arn = "arn:aws:s3:::ccf-test-ccf-artifacts"
-
-efs_id = "fs-09dbcd4808dadbf8a"
-
-route53_private_zone = {
-  "id" = "Z06922422S0KREL0I3VO6"
-  "name" = "test.clouderapartners.click"
-}
-route53_public_zone = {
-  "id" = "Z06112133EUA6PKBRLGA9"
-  "name" = "test.clouderapartners.click"
-}
+s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
+s3_bucket_name = "ccf-phnxai-ccf-artifacts"
+vpc_cidr = "10.0.0.0/16"
+vpc_id = "vpc-0177f94dcc0cf042e"
 
 ```
 
