@@ -236,7 +236,6 @@ terraform apply
 ```bash
 terraform output vpc_id
 terraform output private_subnets
-terraform output intra_cluster_security_group  # commented out in outputs.tf; uncomment to use
 terraform output bastion_ip                    # when create_bastion = true
 terraform output bastion_ssh_login_command     # ready-to-run SSH command
 terraform output efs_id                        # when create_efs = true
@@ -360,13 +359,6 @@ The following outputs are defined but commented out in `outputs.tf`. Uncomment t
 
 ```hcl
 /*
-output "availability_zones" {
-  value       = data.aws_availability_zones.csk.names
-  description = "AWS Availability Zones"
-}
-*/
-
-/*
 output "public_subnet_ids" {
   value       = [for s in values(aws_subnet.csk_public) : s.id]
   description = "Public subnet IDs"
@@ -377,18 +369,6 @@ output "public_subnet_ids" {
 output "private_subnet_ids" {
   value       = [for s in values(aws_subnet.csk_private) : s.id]
   description = "Private subnet IDs"
-}
-*/
-
-/*
-output "intra_cluster_security_group_name" {
-  value       = aws_security_group.csk.name
-  description = "Intra-cluster security group name"
-}
-
-output "intra_cluster_security_group_id" {
-  value       = aws_security_group.csk.id
-  description = "Intra-cluster security group ID"
 }
 */
 
@@ -407,11 +387,8 @@ output "bastion_private_ip" {
 
 | Commented output | Description |
 |---|---|
-| `availability_zones` | Available AZ names from the `aws_availability_zones` data source |
 | `public_subnet_ids` | Public subnet IDs only (without names) |
 | `private_subnet_ids` | Private subnet IDs only (without names) |
-| `intra_cluster_security_group_name` | Intra-cluster security group name |
-| `intra_cluster_security_group_id` | Intra-cluster security group ID |
 | `bastion_public_ip` | Bastion public IP address |
 | `bastion_private_ip` | Bastion private IP address |
 
@@ -419,12 +396,6 @@ output "bastion_private_ip" {
 
 ```bash
 Outputs:
-
-availability_zones = tolist([
-  "ap-southeast-2a",
-  "ap-southeast-2b",
-  "ap-southeast-2c",
-])
 
 vpc_id = "vpc-0177f94dcc0cf042e"
 vpc_cidr = "10.0.0.0/16"
