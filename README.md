@@ -1,97 +1,229 @@
 # Pre-reqs AWS Network Infrastructure for CSK & CCF setup
 
-Terraform root module that provisions the AWS VPC and networking prerequisites required to install **Cloudera Service for Kubernetes (CSK)** and **Cloudera Cloud Factory (CCF)**. It creates a production-ready private network topology that serves as the foundation for all subsequent CSK and CCF infrastructure.
-
-> **Bastion host capability:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance that is fully provisioned via cloud-init as a CSK/CCF installer workstation. It comes pre-installed with **Docker, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, k9s**, and all other prerequisites — ready to use immediately after `terraform apply`.
+Terraform root module that provisions the AWS VPC and supporting infrastructure required to install **Cloudera Service for Kubernetes (CSK)** and **Cloudera Cloud Factory (CCF)**. It builds a production-oriented private network foundation and optionally adds public connectivity, a pre-provisioned bastion workstation, shared storage, DNS zones, backup storage, and scoped IAM credentials.
 
 ---
 
-## Features
+## Table of Contents
 
-| Feature | Description |
+- [Overview](#overview)
+- [What This Module Provisions](#what-this-module-provisions)
+- [Repository Structure](#repository-structure)
+- [Architecture](#architecture)
+- [Connectivity Models](#connectivity-models)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Input Variables](#input-variables)
+- [Outputs](#outputs)
+- [Bastion Host](#bastion-host)
+- [IAM Resources](#iam-resources)
+- [Route 53 Hosted Zones](#route-53-hosted-zones)
+- [Example Configuration](#example-configuration)
+- [Provider Requirements](#provider-requirements)
+- [Authors](#authors)
+- [License](#license)
+
+---
+
+## Overview
+
+This module is the **first deployment step** in a CSK/CCF installation workflow. After `terraform apply`, you pass the exported VPC, subnet, security group, DNS, and credential values into downstream installers such as `csk-cluster-manager` and `ccf-install`.
+
+**Always created**
+
+- VPC with DNS hostnames and DNS resolution enabled
+- One or more private subnets (tagged for internal ELB placement)
+- Per-subnet private route tables
+- Intra-cluster security group (self-referencing ingress for pod/node traffic)
+
+**Created when flags are enabled**
+
+| Flag | Resources |
 |---|---|
-| **VPC** | Dedicated VPC with DNS hostnames and DNS resolution enabled |
-| **Private subnets** | One or more private subnets tagged `kubernetes.io/role/internal-elb=1` as required by the AWS Load Balancer Controller |
-| **Private route tables** | Per-subnet route tables; default routes via NAT Gateway when public subnets are present |
-| **Intra-cluster security group** | Self-referencing security group for unrestricted pod-to-pod and node-to-node traffic within the cluster |
-| **Public subnets** *(optional)* | Internet Gateway + public subnets for bastion host placement |
-| **NAT Gateways** *(optional)* | One Elastic IP and NAT Gateway per public subnet for private subnet outbound internet access (container image pulls, etc.) |
-| **Bastion host** *(optional)* | Ubuntu EC2 jump host pre-provisioned with Docker, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, k9s, and all other CSK installer prerequisites via cloud-init |
-| **SSH key management** | Auto-generates an RSA 4096-bit key pair and saves the private key locally as `<prefix>-bastion-ssh-key.pem`, or accepts an existing key file |
-| **EFS** *(optional)* | Encrypted EFS file system with mount targets in each private subnet and a dedicated NFS security group |
-| **S3 bucket** *(optional)* | S3 bucket for cluster/CCF backups |
-| **IAM user & policies** *(optional)* | Scoped IAM user with EC2, ELB, Route 53, S3, and IAM policies required by CCF/CSK; credentials exported to a local CSV |
-| **Route 53 hosted zones** *(optional)* | Public and/or private hosted zones delegated from a parent zone |
+| `create_public_subnet = true` | Internet Gateway, public subnets, Elastic IPs, NAT Gateways |
+| `create_bastion = true` | Ubuntu 24.04 EC2 bastion, SSH key pair, bastion security group |
+| `create_efs = true` | Encrypted EFS file system, mount targets, NFS security group |
+| `create_s3_bucket = true` | S3 bucket for cluster/CCF artifacts and backups |
+| `create_iam_user = true` | Scoped IAM user with locally exported access keys |
+| `create_iam_policies = true` | Four CCF/CSK IAM policies attached to the IAM user |
+| `create_public_hosted_zone = true` | Delegated public Route 53 hosted zone |
+| `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
+
+> **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check.
+
+---
+
+## What This Module Provisions
+
+| Component | File | Description |
+|---|---|---|
+| **VPC & core networking** | `main.tf` | VPC, public/private subnets, route tables, IGW, NAT Gateways, intra-cluster SG, optional S3 bucket |
+| **Bastion host** | `bastion.tf` | EC2 instance, TLS key generation, SSH security group, cloud-init readiness probe |
+| **EFS storage** | `efs.tf` | Encrypted file system, NFS security group, mount targets in every private subnet |
+| **IAM user & policies** | `iam.tf` | Restricted IAM user, four scoped policies, local credentials CSV |
+| **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation, private VPC-associated zone |
+| **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh` | cloud-init script that installs CSK/CCF tooling on the bastion |
+
+---
+
+## Repository Structure
+
+```
+terraform-cldr-csk-prereqs-deployer/
+├── main.tf                          # VPC, subnets, routing, NAT, intra-cluster SG, S3
+├── bastion.tf                       # Bastion EC2, key pair, SSH SG, cloud-init wait
+├── efs.tf                           # EFS file system, mount targets, NFS SG
+├── iam.tf                           # IAM user, policies, credentials CSV
+├── hosted_zone.tf                   # Route 53 public/private hosted zones
+├── variables.tf                     # Input variable definitions
+├── outputs.tf                       # Exported values for downstream installers
+├── provider.tf                      # Terraform and provider version constraints
+├── terraform.tfvars.sample          # Annotated example variable values
+└── files/
+    └── bastion-csk-installer-prereqs.sh   # Bastion cloud-init bootstrap script
+```
+
+Sensitive artifacts written locally (excluded by `.gitignore`):
+
+- `<prefix>-bastion-ssh-key.pem` — auto-generated bastion private key
+- `<prefix>-iam-credentials.csv` — IAM user access key and secret
 
 ---
 
 ## Architecture
 
-```mermaid
-graph LR
-    Internet(["🌐 Internet"])
+The diagram below reflects the **current Terraform layout**: always-on core networking in `main.tf`, optional components in dedicated files, and the relationships between AWS resources.
 
-    subgraph VPC["VPC (10.0.0.0/16)"]
-        subgraph Public["Public Subnet(s) — optional"]
+```mermaid
+flowchart TB
+    subgraph External["External connectivity"]
+        Internet(["Internet"])
+        VPN(["VPN / DirectConnect"])
+    end
+
+    subgraph TFModule["Terraform root module"]
+        direction TB
+        MAIN["main.tf<br/>VPC · subnets · routing · intra-cluster SG · S3"]
+        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH SG · cloud-init wait"]
+        EFS_TF["efs.tf<br/>EFS · NFS SG · mount targets"]
+        IAM_TF["iam.tf<br/>IAM user · 4 scoped policies · CSV export"]
+        R53_TF["hosted_zone.tf<br/>public zone · private zone · NS delegation"]
+    end
+
+    subgraph VPC["AWS VPC (var.vpc_cidr)"]
+        direction TB
+
+        subgraph PublicTier["Public tier — optional<br/>(create_public_subnet = true)"]
             IGW["Internet Gateway"]
-            Bastion["Bastion EC2"]
-            NAT["NAT Gateway"]
+            PUB["Public subnet(s)<br/>map_public_ip_on_launch = true"]
+            NAT["NAT Gateway + EIP<br/>(one per public subnet)"]
+            BASTION["Bastion EC2<br/>(create_bastion = true)<br/>bastion SG + intra-cluster SG"]
         end
 
-        subgraph Private["Private Subnet(s)\n(tagged kubernetes.io/role/internal-elb=1)"]
-            Nodes["CSK / CCF Worker Nodes"]
-            SG["Intra-cluster Security Group"]
-            EFS["EFS Mount Targets (optional)"]
+        subgraph PrivateTier["Private tier — always created"]
+            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
+            INTRA_SG["Intra-cluster security group<br/>self-referencing ingress"]
+            WORKERS["CSK / CCF worker nodes<br/>(downstream installers)"]
+        end
+
+        subgraph OptionalServices["Optional services"]
+            EFS["EFS + mount targets<br/>(create_efs = true)"]
+            S3["S3 bucket ccf-{prefix}-{name}<br/>(create_s3_bucket = true)"]
+            R53P["Public hosted zone<br/>{prefix}.{parent}"]
+            R53V["Private hosted zone<br/>VPC-associated"]
         end
     end
 
-    VPN(["VPN / DirectConnect\n(alternative)"])
+    MAIN --> VPC
+    BASTION_TF -.-> BASTION
+    EFS_TF -.-> EFS
+    IAM_TF -.-> S3
+    IAM_TF -.-> R53P
+    IAM_TF -.-> R53V
+    R53_TF -.-> R53P
+    R53_TF -.-> R53V
 
     Internet --> IGW
-    IGW --> Bastion
-    IGW --> NAT
-    NAT -->|"outbound (image pulls)"| Nodes
-    Bastion -->|SSH / kubectl| Nodes
-    SG -. self-referencing .-> Nodes
-    VPN -->|private routing| Nodes
-    Nodes --- EFS
+    IGW --> PUB
+    PUB --> NAT
+    NAT -->|"0.0.0.0/0 outbound<br/>(image pulls, etc.)"| PRIV
+    BASTION -->|"SSH / kubectl"| WORKERS
+    INTRA_SG -.-> WORKERS
+    VPN -->|"private routing<br/>(no public tier needed)"| PRIV
+    WORKERS --- EFS
+    PRIV --- WORKERS
 ```
 
-**Two supported connectivity models:**
+### Resource relationships
 
-- **With VPN / DirectConnect:** Set `create_public_subnet = false`. Only private subnets are created; routing is handled externally. No public resources or NAT Gateways are provisioned.
-- **Without VPN / DirectConnect:** Set `create_public_subnet = true`. Public subnets, Internet Gateway, NAT Gateways, and optionally a bastion host are created so the environment is reachable and private subnets have outbound internet access.
+- **Private subnets** are always created and tagged `kubernetes.io/role/internal-elb=1` for AWS Load Balancer Controller compatibility.
+- **NAT Gateways** are created only when `create_public_subnet = true`, one per public subnet. Private route tables receive a default route via NAT when NAT Gateways exist.
+- **Bastion** is placed in the first public subnet, carries both the bastion SSH security group and the intra-cluster security group, and can reach private cluster nodes directly.
+- **EFS mount targets** are created in every private subnet when `create_efs = true`.
+- **IAM policies** scope EC2/ELB operations to the created VPC, IAM operations to `{prefix}-csk-*` roles/policies, Route 53 to the created or referenced zones, and S3 to the created bucket.
+
+---
+
+## Connectivity Models
+
+Choose one model based on how operators and private subnets reach the network.
+
+### Model A — VPN or DirectConnect (private-only)
+
+```hcl
+create_public_subnet = false
+create_bastion       = false
+```
+
+- Only private subnets and the intra-cluster security group are provisioned.
+- No Internet Gateway, NAT Gateway, Elastic IPs, or bastion host.
+- Routing to and from the VPC is handled by your VPN or DirectConnect gateway.
+- Operators connect to the environment over the private network.
+
+### Model B — Public internet access (no VPN/DirectConnect)
+
+```hcl
+create_public_subnet = true
+create_bastion       = true   # recommended for SSH access and installer tooling
+```
+
+- Public subnets, Internet Gateway, and NAT Gateways provide outbound internet for private subnets.
+- Bastion host (optional but typical) gives operators SSH access and a pre-built installer workstation.
+- Restrict `bastion_ssh_allowed_cidrs` to trusted source addresses.
 
 ---
 
 ## Prerequisites
 
-- Terraform `>= 1.3` (or OpenTofu `>= 1.6`)
-- AWS credentials configured in the environment (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, an IAM role, or an SSO profile)
-- Permissions to create VPCs, subnets, route tables, security groups, Internet Gateways, NAT Gateways, Elastic IPs, EC2 instances, key pairs, EFS, S3, IAM resources, and Route 53 zones in the target AWS account
+| Requirement | Details |
+|---|---|
+| **IaC runtime** | Terraform `>= 1.3` or OpenTofu `>= 1.6` |
+| **AWS credentials** | Environment variables, IAM role, or SSO profile with permissions to create VPC, EC2, EFS, S3, IAM, and Route 53 resources |
+| **Parent hosted zone** | Required only when `create_public_hosted_zone = true`; the parent zone must already exist and be manageable by your credentials |
+| **Downstream installers** | `csk-cluster-manager` and/or `ccf-install` for the next deployment phase |
 
 ---
 
-## Usage
+## Quick Start
 
-### 0. (Optional) Create a dedicated Terraform workspace for ypur deployment, in order to manage multiple deployments.
+### 1. Clone and configure variables
+
+```bash
+cp terraform.tfvars.sample terraform.tfvars
+```
+
+Edit `terraform.tfvars` with your environment-specific values. See [Input Variables](#input-variables) and [Example Configuration](#example-configuration).
+
+### 2. (Optional) Use a dedicated Terraform workspace
+
+Use workspaces to manage multiple independent deployments from the same code:
 
 ```bash
 terraform workspace list
 terraform workspace new <prefix-or-env-name>
 ```
 
-Edit `terraform.tfvars` with your environment-specific values (see [Input Variables](#input-variables) below).
-
-### 1. Copy and edit the variables file
-
-```bash
-cp terraform.tfvars.sample terraform.tfvars
-```
-
-Edit `terraform.tfvars` with your environment-specific values (see [Input Variables](#input-variables) below).
-
-### 2. Initialise and apply
+### 3. Initialise, plan, and apply
 
 ```bash
 terraform init
@@ -99,18 +231,21 @@ terraform plan
 terraform apply
 ```
 
-### 3. Use the outputs in CSK / CCF installation
-
-After `apply`, note the key outputs:
+### 4. Collect outputs for downstream installers
 
 ```bash
 terraform output vpc_id
 terraform output private_subnets
-terraform output intra_cluster_security_group
-terraform output bastion_ip          # when create_bastion = true
+terraform output intra_cluster_security_group  # commented out in outputs.tf; uncomment to use
+terraform output bastion_ip                    # when create_bastion = true
+terraform output bastion_ssh_login_command     # ready-to-run SSH command
+terraform output efs_id                        # when create_efs = true
+terraform output s3_bucket_name                # when create_s3_bucket = true
+terraform output route53_public_zone           # when create_public_hosted_zone = true
+terraform output route53_private_zone          # when create_private_hosted_zone = true
 ```
 
-These values are passed as inputs to the CSK cluster-manager (`csk-cluster-manager`) and the CCF installer (`ccf-install`).
+Pass these values into `csk-cluster-manager` and `ccf-install` as required by those tools.
 
 ---
 
@@ -121,103 +256,179 @@ These values are passed as inputs to the CSK cluster-manager (`csk-cluster-manag
 | Variable | Type | Description |
 |---|---|---|
 | `prefix` | `string` | Deployment prefix for all resources (4–10 characters) |
-| `aws_region` | `string` | AWS region to deploy into (e.g. `us-east-1`) |
+| `aws_region` | `string` | AWS region (e.g. `us-east-1`) |
 
 ### General
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `owner` | `string` | `coe-pse-apac` | Owner tag applied to all resources |
+| `owner` | `string` | `coe-pse-apac` | Owner tag merged into all resources |
+| `tags` | `map(string)` | `{}` | Additional common tags applied to all resources |
 
 ### VPC
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `vpc_cidr` | `string` | `10.0.0.0/16` | VPC CIDR block |
-| `vpc_name` | `string` | `<prefix>-csk-vpc` | Override the VPC name |
+| `vpc_name` | `string` | `<prefix>-csk-vpc` | VPC name override |
 
-### Private Networking
-
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `private_subnets` | `list(object)` | Single `/24` in first AZ | List of private subnets (`name`, `cidr`, `az`, `tags`). Specify multiple for HA. |
-| `private_subnet_name` | `string` | `<prefix>-csk-private` | Name prefix for auto-generated private subnets |
-| `private_route_table_name` | `string` | `<prefix>-csk-private` | Name prefix for private route tables |
-| `security_group_intra_name` | `string` | `<prefix>-csk-intra` | Name for the intra-cluster security group |
-
-### Public Networking *(optional)*
+### Private networking
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `create_public_subnet` | `bool` | `false` | Set `true` when no VPN or DirectConnect is available |
-| `public_subnets` | `list(object)` | Single `/24` in first AZ | List of public subnets (`name`, `cidr`, `az`, `tags`) |
-| `public_subnet_name` | `string` | `<prefix>-csk-public` | Name prefix for auto-generated public subnets |
-| `public_route_table_name` | `string` | `<prefix>-csk-public` | Name prefix for public route tables |
-| `nat_gateway_name` | `string` | `<prefix>-csk-nat` | Name prefix for NAT Gateways |
+| `private_subnets` | `list(object)` | Single `/24` in first AZ | Private subnet definitions (`name`, `cidr`, `az`, `tags`) |
+| `private_subnet_name` | `string` | `<prefix>-csk-private` | Name prefix when auto-generating private subnets |
+| `private_route_table_name` | `string` | `<prefix>-csk-private` | Private route table name prefix |
+| `security_group_intra_name` | `string` | `<prefix>-csk-intra` | Intra-cluster security group name |
 
-### Bastion Host *(optional, requires `create_public_subnet = true`)*
+### Public networking *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `create_bastion` | `bool` | `false` | Create a bastion jump host |
+| `create_public_subnet` | `bool` | `false` | Create public subnets, IGW, and NAT Gateways |
+| `public_subnets` | `list(object)` | Single `/24` in first AZ | Public subnet definitions |
+| `public_subnet_name` | `string` | `<prefix>-csk-public` | Public subnet name prefix |
+| `public_route_table_name` | `string` | `<prefix>-csk-public` | Public route table name prefix |
+| `nat_gateway_name` | `string` | `<prefix>-csk-nat` | NAT Gateway name prefix |
+
+### Bastion host *(optional; requires `create_public_subnet = true`)*
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `create_bastion` | `bool` | `false` | Launch a bastion EC2 instance in the first public subnet |
 | `bastion_instance_type` | `string` | `t3.medium` | EC2 instance type |
-| `bastion_image_name` | `string` | `ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*` | AMI name pattern (wildcards supported) |
-| `bastion_image_owner` | `string` | `099720109477` (Canonical) | AWS account ID owning the AMI |
-| `bastion_ssh_private_key_file` | `string` | `null` | Path to existing SSH private key; `null` auto-generates a new RSA 4096-bit key |
-| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | CIDRs allowed to reach the bastion on port 22 |
+| `bastion_image_name` | `string` | Ubuntu 24.04 Noble AMI pattern | AMI name filter (wildcards supported) |
+| `bastion_image_owner` | `string` | `099720109477` | AMI owner account (Canonical) |
+| `bastion_ssh_private_key_file` | `string` | `null` | Path to existing private key; `null` auto-generates RSA 4096-bit key |
+| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Source CIDRs allowed on port 22; empty list creates no SSH ingress rules |
 
-### S3 Bucket *(optional)*
+### S3 bucket *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `create_s3_bucket` | `bool` | `false` | Create an S3 bucket for cluster/CCF backups |
-| `s3_bucket_name` | `string` | `""` | Suffix for the S3 bucket name (`ccf-<prefix>-<name>`). Required when `create_s3_bucket = true`. |
+| `s3_bucket_name` | `string` | `""` | Bucket suffix; final name is `ccf-<prefix>-<name>` |
 
 ### IAM *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `create_iam_user` | `bool` | `false` | Create a scoped IAM user (`<prefix>-csk-ccf-awc-restricted`) and export credentials to a local CSV |
-| `create_iam_policies` | `bool` | `false` | Create and attach EC2, ELB, Route 53, S3, and IAM policies to the IAM user |
+| `create_iam_user` | `bool` | `false` | Create IAM user `<prefix>-csk-ccf-awc-restricted` and export credentials CSV |
+| `create_iam_policies` | `bool` | `false` | Create and attach four scoped IAM policies to the user |
 
 ### EFS *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `create_efs` | `bool` | `false` | Create an encrypted EFS file system with mount targets in every private subnet |
+| `create_efs` | `bool` | `false` | Create encrypted EFS with mount targets in all private subnets |
 
-### Route 53 Hosted Zones *(optional)*
+### Route 53 hosted zones *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `parent_hosted_zone` | `string` | `clouderapartners.click` | Existing parent public hosted zone to delegate from |
-| `create_public_hosted_zone` | `bool` | `true` | Create a public hosted zone `<prefix>.<parent_hosted_zone>` and add NS records to the parent zone |
-| `create_private_hosted_zone` | `bool` | `true` | Create a private hosted zone `<prefix>.<parent_hosted_zone>` associated with the VPC |
+| `parent_hosted_zone` | `string` | `clouderapartners.click` | Existing parent public zone for delegation |
+| `create_public_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` public zone and NS records in parent |
+| `create_private_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` private zone associated with the VPC |
+| `existing_public_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_public_hosted_zone = false` |
+| `existing_private_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_private_hosted_zone = false` |
 
 ---
 
 ## Outputs
 
-| Output | Description |
-|---|---|
-| `vpc_id` | VPC ID |
-| `vpc_cidr` | VPC CIDR block |
-| `availability_zones` | Availability zones data source |
-| `public_subnets` | Public subnet objects (empty when `create_public_subnet = false`) |
-| `private_subnets` | Private subnet objects (tagged `kubernetes.io/role/internal-elb=1`) |
-| `intra_cluster_security_group` | Intra-cluster security group object |
-| `bastion_ip` | Routable IP of the bastion host (empty when `create_bastion = false`) |
+| Output | Condition | Description |
+|---|---|---|
+| `vpc_id` | always | VPC ID |
+| `vpc_cidr` | always | VPC CIDR block |
+| `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets |
+| `private_subnets` | always | List of `{ id, name }` for private subnets |
+| `bastion_ip` | `create_bastion = true` | Public or private IP of the bastion |
+| `bastion_keypair_name` | `create_bastion = true` | EC2 key pair name |
+| `bastion_ssh_key_file` | `create_bastion = true` | Path to the SSH private key file |
+| `bastion_ssh_login_command` | `create_bastion = true` | Ready-to-run SSH command |
+| `efs_id` | `create_efs = true` | EFS file system ID |
+| `s3_bucket_name` | `create_s3_bucket = true` | S3 bucket name |
+| `s3_bucket_arn` | `create_s3_bucket = true` | S3 bucket ARN |
+| `iam_user_name` | `create_iam_user = true` | Restricted IAM user name |
+| `iam_policy_names` | `create_iam_policies = true` | Map of EC2, IAM, Route 53, and S3 policy names |
+| `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone |
+| `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone |
 
----
+### Commented outputs *(uncomment in `outputs.tf` to enable)*
+
+The following outputs are defined but commented out in `outputs.tf`. Uncomment the relevant blocks when you need them:
+
+```hcl
+/*
+output "availability_zones" {
+  value       = data.aws_availability_zones.csk.names
+  description = "AWS Availability Zones"
+}
+*/
+
+/*
+output "public_subnet_ids" {
+  value       = [for s in values(aws_subnet.csk_public) : s.id]
+  description = "Public subnet IDs"
+}
+*/
+
+/*
+output "private_subnet_ids" {
+  value       = [for s in values(aws_subnet.csk_private) : s.id]
+  description = "Private subnet IDs"
+}
+*/
+
+/*
+output "intra_cluster_security_group_name" {
+  value       = aws_security_group.csk.name
+  description = "Intra-cluster security group name"
+}
+
+output "intra_cluster_security_group_id" {
+  value       = aws_security_group.csk.id
+  description = "Intra-cluster security group ID"
+}
+*/
+
+/*
+output "bastion_public_ip" {
+  value       = var.create_bastion ? aws_instance.bastion[0].public_ip : ""
+  description = "Bastion public IP"
+}
+
+output "bastion_private_ip" {
+  value       = var.create_bastion ? aws_instance.bastion[0].private_ip : ""
+  description = "Bastion private IP"
+}
+*/
+```
+
+| Commented output | Description |
+|---|---|
+| `availability_zones` | Available AZ names from the `aws_availability_zones` data source |
+| `public_subnet_ids` | Public subnet IDs only (without names) |
+| `private_subnet_ids` | Private subnet IDs only (without names) |
+| `intra_cluster_security_group_name` | Intra-cluster security group name |
+| `intra_cluster_security_group_id` | Intra-cluster security group ID |
+| `bastion_public_ip` | Bastion public IP address |
+| `bastion_private_ip` | Bastion private IP address |
+
+### Example output
 
 ```bash
 Outputs:
 
-s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
-s3_bucket_name = "ccf-phnxai-ccf-artifacts"
+availability_zones = tolist([
+  "ap-southeast-2a",
+  "ap-southeast-2b",
+  "ap-southeast-2c",
+])
 
-vpc_cidr = "10.0.0.0/16"
 vpc_id = "vpc-0177f94dcc0cf042e"
+vpc_cidr = "10.0.0.0/16"
+
 private_subnets = [
   {
     "id" = "subnet-00e74f7392aab52a2"
@@ -246,36 +457,59 @@ iam_policy_names = tomap({
   "ccf_restricted_s3" = "ccf-restricted-phnxai-s3-policy"
 })
 
+s3_bucket_name = "ccf-phnxai-ccf-artifacts"
+s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
+
 route53_private_zone = {
-  "id" = "Z06922422S0KREL0I3VO6"
-  "name" = "test.clouderapartners.click"
+  "id" = "Z06922422S0KREL0I3VO6"
+  "name" = "test.clouderapartners.click"
 }
 route53_public_zone = {
-  "id" = "Z06112133EUA6PKBRLGA9"
-  "name" = "test.clouderapartners.click"
+  "id" = "Z06112133EUA6PKBRLGA9"
+  "name" = "test.clouderapartners.click"
 }
 ```
+
+---
 
 ## Bastion Host
 
-When `create_bastion = true`, an Ubuntu 24.04 LTS EC2 instance is launched in the first public subnet. The `files/bastion-csk-installer-prereqs.sh` cloud-init script automatically installs the following tools:
+When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
 
-- **Docker** CE (with the `ubuntu` user added to the `docker` group)
-- **Ansible Core** `2.17.8` in a shared Python venv at `/opt/csk-venv` (group `csk`, permissions `2774`)
-- **Ansible Collections**: `ansible.posix`, `ansible.utils`, `ansible.netcommon`, `community.general`, `kubernetes.core`, `community.kubernetes`
-- **OpenTofu** `1.6.2`
-- **ORAS CLI** `1.2.0`
-- **Flux CLI** (latest via official install script)
-- **kubectl** `1.30` (from the Kubernetes apt repository)
-- **k9s** (latest release)
+### Pre-installed tooling
 
-The venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
+| Tool | Version / source |
+|---|---|
+| Docker CE | Latest from Docker apt repository; `ubuntu` user in `docker` group |
+| Ansible Core | `2.17.8` in shared venv at `/opt/csk-venv` (group `csk`, mode `2774`) |
+| Ansible collections | `ansible.posix`, `ansible.utils`, `ansible.netcommon`, `community.general`, `kubernetes.core`, `community.kubernetes` |
+| OpenTofu | `1.6.2` |
+| ORAS CLI | `1.2.0` |
+| Flux CLI | Latest via official install script |
+| kubectl | `1.30` from Kubernetes apt repository |
+| Helm | Latest Helm 3 via official `get-helm-3` install script |
+| k9s | Latest GitHub release |
+| Caddy | Latest from Caddy apt repository |
+| AWS CLI v2 | Installed by Terraform readiness probe after cloud-init |
 
-Terraform waits for cloud-init to complete (up to 15 minutes) before marking the bastion as ready. SSH using the generated key:
+The shared Python venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
+
+### SSH access
+
+Use the generated key or the ready-made output command:
 
 ```bash
+terraform output -raw bastion_ssh_login_command
+# or
 ssh -i <prefix>-bastion-ssh-key.pem ubuntu@$(terraform output -raw bastion_ip)
 ```
+
+### Security groups
+
+The bastion is attached to:
+
+1. **Bastion SG** — SSH ingress from `bastion_ssh_allowed_cidrs` only
+2. **Intra-cluster SG** — allows communication with private CSK/CCF nodes
 
 ---
 
@@ -283,33 +517,45 @@ ssh -i <prefix>-bastion-ssh-key.pem ubuntu@$(terraform output -raw bastion_ip)
 
 When `create_iam_user = true` and `create_iam_policies = true`, the module creates:
 
-- An IAM user `<prefix>-csk-ccf-awc-restricted` with an access key
-- A local credentials CSV file `<prefix>-iam-credentials.csv` (permissions `0600`)
-- Three IAM policies attached to the user:
-  - **`ccf-restricted-<prefix>-policy`** — scoped EC2, ELB, pricing, and IAM permissions required by CCF/CSK
-  - **`ccf-route53-<prefix>-policy`** — Route 53 permissions for the created hosted zones
-  - **`ccf-s3-backup-<prefix>-policy`** — S3 list/read/write/delete on the created bucket
+| Resource | Name / location |
+|---|---|
+| IAM user | `<prefix>-csk-ccf-awc-restricted` |
+| Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
+| EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
+| IAM policy | `ccf-restricted-<prefix>-iam-policy` — role/policy/instance-profile management for `{prefix}-csk-*` resources |
+| Route 53 policy | `ccf-restricted-<prefix>-route53-policy` — change records in created or referenced hosted zones |
+| S3 policy | `ccf-restricted-<prefix>-s3-policy` — list/read/write/delete on the created S3 bucket |
 
-> **Warning:** The generated `<prefix>-iam-credentials.csv` file contains sensitive AWS credentials. Do **not** commit it to version control. It is excluded by `.gitignore`.
+> **Security warning:** `<prefix>-iam-credentials.csv` contains long-lived AWS access keys. Never commit it to version control. It is excluded by `.gitignore`.
+
+When hosted zones are not created by this module, set `existing_public_hosted_zone_id` and `existing_private_hosted_zone_id` so the Route 53 IAM policy references your pre-existing zones.
 
 ---
 
 ## Route 53 Hosted Zones
 
-| Zone | Condition | Name | Notes |
+| Zone | Condition | DNS name | Notes |
 |---|---|---|---|
-| Public | `create_public_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | NS delegation records added to the parent zone automatically |
-| Private | `create_private_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | Associated with the VPC; resolves only within the VPC |
+| Public | `create_public_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | NS delegation records added automatically to the parent zone |
+| Private | `create_private_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | Associated with the VPC; resolves only inside the VPC |
+
+Both zones share the same DNS name but serve different scopes (internet-facing vs VPC-internal).
 
 ---
 
-## Example: `terraform.tfvars` for a full deployment
+## Example Configuration
+
+Full deployment with public connectivity, bastion, storage, IAM, and DNS:
 
 ```hcl
 prefix     = "csk01"
 aws_region = "us-east-1"
-owner      = "my-team"
-vpc_cidr   = "10.0.0.0/16"
+
+tags = {
+  Owner = "my-team"
+}
+
+vpc_cidr = "10.0.0.0/16"
 
 create_public_subnet = true
 
@@ -319,7 +565,7 @@ private_subnets = [
 ]
 
 create_bastion               = true
-bastion_ssh_private_key_file = null               # auto-generate
+bastion_ssh_private_key_file = null
 bastion_ssh_allowed_cidrs    = ["203.0.113.10/32"]
 
 create_s3_bucket = true
@@ -330,9 +576,25 @@ create_iam_policies = true
 
 create_efs = true
 
-parent_hosted_zone         = "clouderapartners.click"
-create_public_hosted_zone  = true
-create_private_hosted_zone = true
+parent_hosted_zone           = "clouderapartners.click"
+create_public_hosted_zone    = true
+create_private_hosted_zone   = true
+```
+
+Private-only deployment (VPN/DirectConnect):
+
+```hcl
+prefix     = "csk01"
+aws_region = "us-east-1"
+vpc_cidr   = "10.10.0.0/16"
+
+create_public_subnet = false
+create_bastion       = false
+
+private_subnets = [
+  { name = "csk01-csk-private-01", cidr = "10.10.1.0/24", az = "us-east-1a", tags = {} },
+  { name = "csk01-csk-private-02", cidr = "10.10.2.0/24", az = "us-east-1b", tags = {} },
+]
 ```
 
 ---
@@ -350,10 +612,10 @@ create_private_hosted_zone = true
 
 ## Authors
 
-- **Kuldeep Sahu** (<ksahu@cloudera.com>)
-- **Yash Gulati** (<ygulati@cloudera.com>)
+- **Kuldeep Sahu** — [ksahu@cloudera.com](mailto:ksahu@cloudera.com)
+- **Yash Gulati** — [ygulati@cloudera.com](mailto:ygulati@cloudera.com)
 
-*Additional credits to **Jim Enright** (<jenright@cloudera.com>) for baseline code and lots of ideas.*
+Additional credits to **Jim Enright** ([jenright@cloudera.com](mailto:jenright@cloudera.com)) for baseline code and foundational ideas.
 
 ---
 

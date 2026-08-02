@@ -132,9 +132,16 @@ apt-get install -y kubectl
 kubectl version --client
 
 # =============================================================
-# 9. Install k9s
+# 9. Install Helm
 # =============================================================
-log "=== 9. Install k9s ==="
+log "=== 9. Install Helm ==="
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+helm version
+
+# =============================================================
+# 10. Install k9s
+# =============================================================
+log "=== 10. Install k9s ==="
 wget -q https://github.com/derailed/k9s/releases/latest/download/k9s_Linux_amd64.tar.gz -O /tmp/k9s.tar.gz
 tar -xzf /tmp/k9s.tar.gz -C /tmp k9s
 chmod +x /tmp/k9s
@@ -143,9 +150,9 @@ rm -f /tmp/k9s.tar.gz
 k9s version
 
 # =============================================================
-# 10. Install Caddy
+# 11. Install Caddy
 # =============================================================
-log "=== 10. Install Caddy ==="
+log "=== 11. Install Caddy ==="
 install -d -m 0755 /usr/share/keyrings
 rm -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
@@ -159,13 +166,9 @@ install -d -m 0755 /etc/caddy/Caddyfile.d
 caddy version
 
 # =============================================================
-# 11. Auto-activate venv on login for ubuntu user
+# 12. Auto-activate venv on login for all users
 # =============================================================
-log "=== 11. Configure venv auto-activation for all users ==="
-# =============================================================
-# 11. Auto-activate venv on login for all users
-# =============================================================
-log "=== 11. Configure venv auto-activation for all users ==="
+log "=== 12. Configure venv auto-activation for all users ==="
 cat > /etc/profile.d/csk-venv.sh <<EOF
 # Activate CSK Python virtual environment
 if [ -z "\${VIRTUAL_ENV:-}" ] && [ -f "${VENV_DIR}/bin/activate" ]; then
