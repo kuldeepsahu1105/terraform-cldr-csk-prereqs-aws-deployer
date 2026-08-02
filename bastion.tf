@@ -12,24 +12,41 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# =============================================
-# Variables
-# =============================================
-
-# =============================================
-# Locals
-# =============================================
-
 locals {
   bastion_name           = "${var.prefix}-csk-bastion"
   bastion_sg_name        = "${var.prefix}-csk-bastion-sg"
   bastion_keypair_name   = "${var.prefix}-csk-bastion-keypair"
-  bastion_create_keypair = var.bastion_ssh_private_key_file == null ? true : false
+  bastion_create_keypair = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
+  bastion_use_ssh        = var.create_bastion && !var.bastion_ssm_only
+  bastion_use_ssm        = var.create_bastion && var.bastion_enable_ssm
+  bastion_operator_ip_cidr = var.create_bastion && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? [
+    "${chomp(data.http.bastion_operator_ip[0].response_body)}/32"
+  ] : []
+  bastion_allowed_cidrs = var.create_bastion && local.bastion_use_ssh ? (
+    length(var.bastion_ssh_allowed_cidrs) > 0 ? distinct(concat(
+      var.bastion_ssh_allowed_cidrs,
+      local.bastion_operator_ip_cidr,
+    )) : ["0.0.0.0/0"]
+  ) : []
+  bastion_tool_versions = {
+    ansible_core_version = "2.17.8"
+    tofu_version         = "1.6.2"
+    oras_version         = "1.2.0"
+    kubectl_minor        = "1.30"
+    clusterctl_version   = "1.9.4"
+    kind_version         = "0.26.0"
+    yq_version           = "4.44.3"
+  }
 }
 
-# =============================================
-# Data sources
-# =============================================
+data "http" "bastion_operator_ip" {
+  count = var.create_bastion && !var.bastion_ssm_only && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? 1 : 0
+  url   = "https://checkip.amazonaws.com"
+
+  request_headers = {
+    Accept = "text/plain"
+  }
+}
 
 data "aws_ami" "bastion" {
   count       = var.create_bastion ? 1 : 0
@@ -47,35 +64,27 @@ data "aws_ami" "bastion" {
   }
 }
 
-# =============================================
-# Key pair
-# =============================================
-
-# Generate a new private key if no existing key file is provided
 resource "tls_private_key" "bastion" {
-  count     = var.create_bastion && local.bastion_create_keypair ? 1 : 0
+  count     = local.bastion_use_ssh && local.bastion_create_keypair ? 1 : 0
   algorithm = "RSA"
   rsa_bits  = 4096
 }
 
-# Save the generated private key to a local .pem file
 resource "local_sensitive_file" "bastion_pem_file" {
-  count                = var.create_bastion && local.bastion_create_keypair ? 1 : 0
+  count                = local.bastion_use_ssh && local.bastion_create_keypair ? 1 : 0
   filename             = "${path.module}/${var.prefix}-bastion-ssh-key.pem"
   file_permission      = "600"
   directory_permission = "700"
   content              = tls_private_key.bastion[0].private_key_pem
 }
 
-# Load the public key from whichever private key is in use
 data "tls_public_key" "bastion" {
-  count               = var.create_bastion ? 1 : 0
+  count               = local.bastion_use_ssh ? 1 : 0
   private_key_openssh = local.bastion_create_keypair ? tls_private_key.bastion[0].private_key_openssh : file(abspath(pathexpand(var.bastion_ssh_private_key_file)))
 }
 
-# Create the AWS EC2 key pair from the selected public key
 resource "aws_key_pair" "bastion" {
-  count      = var.create_bastion ? 1 : 0
+  count      = local.bastion_use_ssh ? 1 : 0
   key_name   = local.bastion_keypair_name
   public_key = trimspace(data.tls_public_key.bastion[0].public_key_openssh)
 
@@ -84,22 +93,53 @@ resource "aws_key_pair" "bastion" {
   })
 }
 
-# =============================================
-# Security group
-# =============================================
+resource "aws_iam_role" "bastion_ssm" {
+  count = local.bastion_use_ssm ? 1 : 0
+  name  = "${var.prefix}-csk-bastion-ssm"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "ec2.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+
+  tags = merge(local.common_tags, {
+    Name = "${var.prefix}-csk-bastion-ssm"
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "bastion_ssm" {
+  count      = local.bastion_use_ssm ? 1 : 0
+  role       = aws_iam_role.bastion_ssm[0].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "bastion_ssm" {
+  count = local.bastion_use_ssm ? 1 : 0
+  name  = "${var.prefix}-csk-bastion-ssm"
+  role  = aws_iam_role.bastion_ssm[0].name
+
+  tags = merge(local.common_tags, {
+    Name = "${var.prefix}-csk-bastion-ssm"
+  })
+}
 
 resource "aws_security_group" "bastion" {
   count       = var.create_bastion ? 1 : 0
   name        = local.bastion_sg_name
-  description = "SSH access to bastion host [${var.prefix}]"
+  description = "SSH, HTTPS, and ACME HTTP access to bastion host [${var.prefix}]"
   vpc_id      = aws_vpc.csk.id
 
   tags = merge(local.common_tags, { Name = local.bastion_sg_name })
 }
 
-# One ingress rule per allowed CIDR — mirrors the pattern in the cluster-manager module.
 resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
-  for_each = var.create_bastion ? toset(var.bastion_ssh_allowed_cidrs) : toset([])
+  for_each = local.bastion_use_ssh ? toset(local.bastion_allowed_cidrs) : toset([])
 
   security_group_id = aws_security_group.bastion[0].id
   description       = "SSH from ${each.value}"
@@ -109,6 +149,32 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
   to_port           = 22
 
   tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-ssh" })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
+  for_each = local.bastion_use_ssh ? toset(local.bastion_allowed_cidrs) : toset([])
+
+  security_group_id = aws_security_group.bastion[0].id
+  description       = "HTTPS from ${each.value}"
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+
+  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-https" })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
+  count = var.create_bastion ? 1 : 0
+
+  security_group_id = aws_security_group.bastion[0].id
+  description       = "HTTP for ACME certificate validation"
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+
+  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-http-acme" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "bastion" {
@@ -121,33 +187,37 @@ resource "aws_vpc_security_group_egress_rule" "bastion" {
   tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-egress" })
 }
 
-# =============================================
-# Bastion instance
-# =============================================
-
 resource "aws_instance" "bastion" {
   count = var.create_bastion ? 1 : 0
 
-  ami           = data.aws_ami.bastion[0].id
-  instance_type = var.bastion_instance_type
-  user_data     = file("${path.module}/files/bastion-csk-installer-prereqs.sh")
+  ami                         = data.aws_ami.bastion[0].id
+  instance_type               = var.bastion_instance_type
+  user_data                   = templatefile("${path.module}/files/bastion-csk-installer-prereqs.sh.tftpl", local.bastion_tool_versions)
+  iam_instance_profile        = local.bastion_use_ssm ? aws_iam_instance_profile.bastion_ssm[0].name : null
+  key_name                    = local.bastion_use_ssh ? aws_key_pair.bastion[0].key_name : null
+  subnet_id                   = aws_subnet.csk_public["0"].id
+  associate_public_ip_address = true
 
-  # Place in the first public subnet (map_public_ip_on_launch = true in main.tf).
-  subnet_id = aws_subnet.csk_public["0"].id
-
-  # Attach both the bastion SSH security group and the intra-cluster security group
-  # so the bastion can also communicate with private cluster nodes.
   vpc_security_group_ids = [
     aws_security_group.bastion[0].id,
     aws_security_group.csk.id,
   ]
 
-  key_name = aws_key_pair.bastion[0].key_name
-
   root_block_device {
     volume_size           = 20
     volume_type           = "gp3"
     delete_on_termination = true
+  }
+
+  dynamic "metadata_options" {
+    for_each = var.bastion_require_imdsv2 ? [1] : []
+
+    content {
+      http_endpoint               = "enabled"
+      http_tokens                 = "required"
+      http_put_response_hop_limit = var.bastion_imds_hop_limit
+      instance_metadata_tags      = "enabled"
+    }
   }
 
   tags = merge(local.common_tags, {
@@ -160,13 +230,15 @@ resource "aws_instance" "bastion" {
       condition     = var.create_public_subnet
       error_message = "create_bastion = true requires create_public_subnet = true so that a public subnet exists."
     }
+    precondition {
+      condition     = !var.bastion_ssm_only || var.bastion_enable_ssm
+      error_message = "bastion_ssm_only = true requires bastion_enable_ssm = true."
+    }
   }
 }
 
-# Wait for cloud-init (user data) to complete before declaring the bastion ready.
-# Re-runs automatically if the instance is replaced (triggers on instance ID).
 resource "null_resource" "bastion_ready" {
-  count = var.create_bastion ? 1 : 0
+  count = local.bastion_use_ssh ? 1 : 0
 
   triggers = {
     instance_id = aws_instance.bastion[0].id

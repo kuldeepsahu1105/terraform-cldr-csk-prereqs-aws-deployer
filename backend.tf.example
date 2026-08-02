@@ -1,0 +1,15 @@
+# Optional remote state backend using S3 native locking (Terraform >= 1.10).
+# Copy to backend.tf and set the bucket values before terraform init -migrate-state
+#
+#   cp backend.tf.example backend.tf
+#   terraform init -migrate-state
+
+terraform {
+  backend "s3" {
+    bucket       = "REPLACE-ME-terraform-state-bucket"
+    key          = "csk-prereqs/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

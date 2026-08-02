@@ -17,10 +17,19 @@
 #####################################################
 # User Data script to provision CSK installer
 # prerequisites on an Ubuntu bastion EC2 instance.
+# Tool versions are pinned by Terraform (see bastion.tf).
 #####################################################
 
 set -euo pipefail
 log() { echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] $*"; }
+
+ANSIBLE_CORE_VERSION="${ansible_core_version}"
+TOFU_VERSION="${tofu_version}"
+ORAS_VERSION="${oras_version}"
+KUBECTL_MINOR="${kubectl_minor}"
+CLUSTERCTL_VERSION="${clusterctl_version}"
+KIND_VERSION="${kind_version}"
+YQ_VERSION="${yq_version}"
 
 # Install Docker
 sudo apt-get update
@@ -37,12 +46,20 @@ apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin do
 service docker start
 usermod -a -G docker ubuntu
 
+# Install Podman
+log "=== Install Podman ==="
+apt-get install -y podman
+podman --version
+if getent group podman > /dev/null; then
+  usermod -a -G podman ubuntu
+fi
+
 # =============================================================
 # 1. System Preparation
 # =============================================================
 log "=== 1. System Preparation ==="
 apt-get update
-apt-get install -y python3-pip python3.12-venv ca-certificates curl gnupg unzip git
+apt-get install -y python3-pip python3.12-venv ca-certificates curl gnupg unzip git jq
 
 # =============================================================
 # 2. Python Virtual Environment at /opt/csk-venv
@@ -53,45 +70,43 @@ PYTHON_BIN=python3
 WORKSPACE_GROUP=csk
 VENV_DIR=/opt/csk-venv
 
-${PYTHON_BIN} -m venv "${VENV_DIR}"
+$${PYTHON_BIN} -m venv "$${VENV_DIR}"
 
-if getent group "${WORKSPACE_GROUP}" > /dev/null; then
-  echo "Group '${WORKSPACE_GROUP}' exists."
+if getent group "$${WORKSPACE_GROUP}" > /dev/null; then
+  echo "Group '$${WORKSPACE_GROUP}' exists."
 else
-  addgroup "${WORKSPACE_GROUP}"
+  addgroup "$${WORKSPACE_GROUP}"
 fi
-chgrp -R "${WORKSPACE_GROUP}" "${VENV_DIR}"
-chmod -R 2774 "${VENV_DIR}"
+chgrp -R "$${WORKSPACE_GROUP}" "$${VENV_DIR}"
+chmod -R 2774 "$${VENV_DIR}"
 
-# Add ubuntu user to the shared venv group
-usermod -a -G "${WORKSPACE_GROUP}" ubuntu
+usermod -a -G "$${WORKSPACE_GROUP}" ubuntu
 
 # =============================================================
 # 3. Install Ansible Core
 # =============================================================
 log "=== 3. Install Ansible Core ==="
-"${VENV_DIR}/bin/pip" install "ansible-core==2.17.8"
-"${VENV_DIR}/bin/pip" install netaddr
+"$${VENV_DIR}/bin/pip" install "ansible-core==$${ANSIBLE_CORE_VERSION}"
+"$${VENV_DIR}/bin/pip" install netaddr
 
 # =============================================================
 # 4. Install Ansible Collections
 # =============================================================
 log "=== 4. Install Ansible Collections ==="
 mkdir -p /usr/share/ansible/collections
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.posix
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.utils
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.netcommon
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.general
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections kubernetes.core
-"${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.kubernetes
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.posix
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.utils
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.netcommon
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.general
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections kubernetes.core
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.kubernetes
 
 # =============================================================
 # 5. Install OpenTofu
 # =============================================================
 log "=== 5. Install OpenTofu ==="
-TOFU_VERSION="1.6.2"
 TOFU_ARCH="$(dpkg --print-architecture)"
-wget -q "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TOFU_ARCH}.zip" -O /tmp/tofu.zip
+wget -q "https://github.com/opentofu/opentofu/releases/download/v$${TOFU_VERSION}/tofu_$${TOFU_VERSION}_linux_$${TOFU_ARCH}.zip" -O /tmp/tofu.zip
 unzip -q /tmp/tofu.zip -d /tmp/tofu-bin
 mv /tmp/tofu-bin/tofu /usr/local/bin/tofu
 chmod +x /usr/local/bin/tofu
@@ -102,9 +117,8 @@ tofu version
 # 6. Install ORAS CLI
 # =============================================================
 log "=== 6. Install ORAS CLI ==="
-ORAS_VERSION="1.2.0"
 ORAS_ARCH="$(dpkg --print-architecture)"
-wget -q "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_${ORAS_ARCH}.tar.gz" -O /tmp/oras.tar.gz
+wget -q "https://github.com/oras-project/oras/releases/download/v$${ORAS_VERSION}/oras_$${ORAS_VERSION}_linux_$${ORAS_ARCH}.tar.gz" -O /tmp/oras.tar.gz
 tar -xzf /tmp/oras.tar.gz -C /tmp oras
 mv /tmp/oras /usr/local/bin/oras
 chmod +x /usr/local/bin/oras
@@ -122,10 +136,10 @@ flux --version
 # 8. Install kubectl
 # =============================================================
 log "=== 8. Install kubectl ==="
-curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.30/deb/Release.key \
+curl -fsSL "https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/Release.key" \
   | gpg --batch --yes --dearmor \
   -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.30/deb/ /" \
+echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/ /" \
   | tee /etc/apt/sources.list.d/kubernetes.list
 apt-get update
 apt-get install -y kubectl
@@ -139,9 +153,36 @@ curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 |
 helm version
 
 # =============================================================
-# 10. Install k9s
+# 10. Install yq
 # =============================================================
-log "=== 10. Install k9s ==="
+log "=== 10. Install yq ==="
+YQ_ARCH="$(dpkg --print-architecture)"
+wget -q "https://github.com/mikefarah/yq/releases/download/v$${YQ_VERSION}/yq_linux_$${YQ_ARCH}" -O /usr/local/bin/yq
+chmod +x /usr/local/bin/yq
+yq --version
+
+# =============================================================
+# 11. Install clusterctl
+# =============================================================
+log "=== 11. Install clusterctl ==="
+CLUSTERCTL_ARCH="$(dpkg --print-architecture)"
+wget -q "https://github.com/kubernetes-sigs/cluster-api/releases/download/v$${CLUSTERCTL_VERSION}/clusterctl-linux-$${CLUSTERCTL_ARCH}" -O /usr/local/bin/clusterctl
+chmod +x /usr/local/bin/clusterctl
+clusterctl version
+
+# =============================================================
+# 12. Install kind
+# =============================================================
+log "=== 12. Install kind ==="
+KIND_ARCH="$(dpkg --print-architecture)"
+wget -q "https://kind.sigs.k8s.io/dl/v$${KIND_VERSION}/kind-linux-$${KIND_ARCH}" -O /usr/local/bin/kind
+chmod +x /usr/local/bin/kind
+kind version
+
+# =============================================================
+# 13. Install k9s
+# =============================================================
+log "=== 13. Install k9s ==="
 wget -q https://github.com/derailed/k9s/releases/latest/download/k9s_Linux_amd64.tar.gz -O /tmp/k9s.tar.gz
 tar -xzf /tmp/k9s.tar.gz -C /tmp k9s
 chmod +x /tmp/k9s
@@ -150,9 +191,9 @@ rm -f /tmp/k9s.tar.gz
 k9s version
 
 # =============================================================
-# 11. Install Caddy
+# 14. Install Caddy
 # =============================================================
-log "=== 11. Install Caddy ==="
+log "=== 14. Install Caddy ==="
 install -d -m 0755 /usr/share/keyrings
 rm -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
@@ -163,23 +204,33 @@ curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
 apt-get update -y
 apt-get install -y caddy
 install -d -m 0755 /etc/caddy/Caddyfile.d
+cat > /etc/caddy/Caddyfile <<'EOF'
+import /etc/caddy/Caddyfile.d/*.caddyfile
+EOF
+cat > /etc/caddy/Caddyfile.d/placeholder.caddyfile <<'EOF'
+# Remove once you add your own *.caddyfile site configs.
+http://localhost {
+    respond "Caddy is running" 200
+}
+EOF
+systemctl enable caddy
+systemctl restart caddy
 caddy version
 
 # =============================================================
-# 12. Auto-activate venv on login for all users
+# 15. Auto-activate venv on login for all users
 # =============================================================
-log "=== 12. Configure venv auto-activation for all users ==="
+log "=== 15. Configure venv auto-activation for all users ==="
 cat > /etc/profile.d/csk-venv.sh <<EOF
 # Activate CSK Python virtual environment
-if [ -z "\${VIRTUAL_ENV:-}" ] && [ -f "${VENV_DIR}/bin/activate" ]; then
-    source "${VENV_DIR}/bin/activate"
+if [ -z "$${VIRTUAL_ENV:-}" ] && [ -f "$${VENV_DIR}/bin/activate" ]; then
+    source "$${VENV_DIR}/bin/activate"
 fi
 EOF
 chmod 644 /etc/profile.d/csk-venv.sh
-# Ensure venv prefix survives distro .bashrc overwriting PS1
 for rc in /root/.bashrc /home/ubuntu/.bashrc; do
-  if ! grep -qF 'PS1="(csk-venv) \$PS1"' "${rc}" 2>/dev/null; then
-    cat >> "${rc}" <<'EOF'
+  if ! grep -qF 'PS1="(csk-venv) \$PS1"' "$${rc}" 2>/dev/null; then
+    cat >> "$${rc}" <<'EOF'
 if [ -n "$VIRTUAL_ENV" ]; then
     PS1="(csk-venv) $PS1"
 fi

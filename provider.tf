@@ -31,9 +31,25 @@ terraform {
       source  = "hashicorp/null"
       version = ">= 3.0"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = ">= 3.4"
+    }
   }
 }
 
 provider "aws" {
   region = var.aws_region
+}
+
+provider "aws" {
+  alias  = "parent"
+  region = var.aws_region
+
+  dynamic "assume_role" {
+    for_each = var.parent_hosted_zone_role_arn != "" ? [1] : []
+    content {
+      role_arn = var.parent_hosted_zone_role_arn
+    }
+  }
 }

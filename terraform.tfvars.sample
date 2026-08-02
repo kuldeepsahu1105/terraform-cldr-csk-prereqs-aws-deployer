@@ -80,12 +80,20 @@ create_bastion = true
 
 bastion_ssh_private_key_file = null    # null = auto-generate; or set to e.g. "~/.ssh/id_rsa"
 
-bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]    # CIDRs permitted to reach port 22
+bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]    # Also used for HTTPS (443)
+bastion_include_current_ip = true    # Auto-add your public IP at terraform apply time
+bastion_enable_ssm         = true    # IAM profile for SSM Session Manager
+bastion_ssm_only           = false   # true = no SSH key/rules; connect via SSM only
+# bastion_require_imdsv2   = false   # true = require IMDSv2 on instance metadata
+# bastion_imds_hop_limit   = 1       # use 2 if Docker/Podman containers need instance IAM role via metadata
+
+write_csk_prereqs_json = true        # Writes <prefix>-csk-prereqs.json locally after apply
 
 # ------- S3 + IAM (optional) -------
 
-create_s3_bucket   = true
-s3_bucket_name     = "ccf-artifacts"   # Final bucket name: <prefix>-<s3_bucket_name>
+create_s3_bucket            = true
+s3_bucket_name              = "ccf-artifacts"   # Final bucket name: ccf-<prefix>-<name>
+s3_bucket_advanced_features = true              # Versioning, SSE, public access block, lifecycle
 
 create_iam_user     = true
 create_iam_policies = true
@@ -100,7 +108,10 @@ create_efs = true
 # ------- Hosted Zone (optional) -------
 parent_hosted_zone = "clouderapartners.click"
 create_public_hosted_zone = false
-create_private_hosted_zone = false
+create_parent_ns_delegation = true    # set false when parent zone is in a different AWS account
+# parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
+create_acm_certificate      = false   # Requires create_public_hosted_zone = true
+create_private_hosted_zone  = false
 
 # Used in the Route53 IAM policy when create_*_hosted_zone is false.
 # Replace with your existing zone IDs, or update the policy manually in the AWS console later.

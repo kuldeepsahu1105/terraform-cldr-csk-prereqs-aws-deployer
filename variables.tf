@@ -160,8 +160,49 @@ variable "bastion_ssh_private_key_file" {
 
 variable "bastion_ssh_allowed_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the bastion on port 22. An empty list creates no inbound SSH rules."
+  description = "CIDR blocks allowed to reach the bastion on ports 22 (SSH) and 443 (HTTPS). An empty list opens SSH and HTTPS to 0.0.0.0/0."
   default     = []
+}
+
+variable "bastion_include_current_ip" {
+  type        = bool
+  description = "When true, automatically adds the public IP (/32) of the machine running Terraform to bastion SSH and HTTPS allowed CIDRs."
+  default     = true
+}
+
+variable "bastion_enable_ssm" {
+  type        = bool
+  description = "Attach an IAM instance profile with AmazonSSMManagedInstanceCore so the bastion is reachable via AWS Systems Manager Session Manager."
+  default     = true
+}
+
+variable "bastion_ssm_only" {
+  type        = bool
+  description = "When true, skip SSH key pair and SSH security group rules; access the bastion only via SSM Session Manager (requires bastion_enable_ssm = true)."
+  default     = false
+}
+
+variable "bastion_require_imdsv2" {
+  type        = bool
+  description = "When true, require IMDSv2 (http_tokens = required) on the bastion EC2 instance metadata service."
+  default     = false
+}
+
+variable "bastion_imds_hop_limit" {
+  type        = number
+  description = "Instance metadata response hop limit when bastion_require_imdsv2 is true. Use 1 for host-only access (default). Use 2 if Docker/Podman containers on the bastion must reach the instance IAM role via metadata."
+  default     = 1
+
+  validation {
+    condition     = var.bastion_imds_hop_limit >= 1 && var.bastion_imds_hop_limit <= 64
+    error_message = "bastion_imds_hop_limit must be between 1 and 64."
+  }
+}
+
+variable "write_csk_prereqs_json" {
+  type        = bool
+  description = "Write a local <prefix>-csk-prereqs.json file with key outputs for downstream CSK/CCF installers."
+  default     = true
 }
 
 # ------- S3 bucket (optional) -------
@@ -175,6 +216,12 @@ variable "s3_bucket_name" {
   description = "The name of the S3 bucket to be created. Leave empty if no bucket is required."
   type        = string
   default     = ""
+}
+
+variable "s3_bucket_advanced_features" {
+  description = "When true and create_s3_bucket is true, enable versioning, SSE-S3 encryption, public access block, and a noncurrent version lifecycle rule on the bucket."
+  type        = bool
+  default     = false
 }
 
 variable "create_iam_user" {
@@ -203,9 +250,27 @@ variable "parent_hosted_zone" {
 }
 
 variable "create_public_hosted_zone" {
-  description = "Create a public hosted zone <prefix>.<parent_hosted_zone> and add NS records to the parent zone. When true, existing_public_hosted_zone_id is ignored."
+  description = "Create a public hosted zone <prefix>.<parent_hosted_zone>. When true, existing_public_hosted_zone_id is ignored."
   type        = bool
   default     = true
+}
+
+variable "create_parent_ns_delegation" {
+  description = "When create_public_hosted_zone is true, create NS delegation records in the parent hosted zone. Set to false when the parent zone is in a different AWS account (or not manageable by these credentials); the child zone is still created and its name servers are exported for manual delegation."
+  type        = bool
+  default     = true
+}
+
+variable "parent_hosted_zone_role_arn" {
+  description = "Optional IAM role ARN to assume in the parent hosted zone AWS account when create_parent_ns_delegation is true. Leave empty when the parent zone is in the same account as this deployment."
+  type        = string
+  default     = ""
+}
+
+variable "create_acm_certificate" {
+  description = "When true and create_public_hosted_zone is true, request an ACM certificate for *.<prefix>.<parent_hosted_zone> with DNS validation records in the public hosted zone."
+  type        = bool
+  default     = false
 }
 
 variable "create_private_hosted_zone" {

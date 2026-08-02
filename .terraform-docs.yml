@@ -1,0 +1,18 @@
+formatter: "markdown table"
+
+sections:
+  show:
+    - inputs
+    - outputs
+    - providers
+    - requirements
+
+output:
+  file: docs/terraform-docs.md
+  mode: inject
+  template: |-
+    {{ .Content }}
+
+sort:
+  enabled: true
+  by: name

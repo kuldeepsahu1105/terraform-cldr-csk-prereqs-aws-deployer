@@ -21,3 +21,4 @@ override.tf.json
 # add for pem and csv
 *.pem
 *.csv
+*-csk-prereqs.json

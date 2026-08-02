@@ -1,7 +1,23 @@
-data "aws_route53_zone" "parent" {
-  count        = var.create_public_hosted_zone ? 1 : 0
+data "aws_route53_zone" "parent_same_account" {
+  count = var.create_public_hosted_zone && var.create_parent_ns_delegation && var.parent_hosted_zone_role_arn == "" ? 1 : 0
+
   name         = var.parent_hosted_zone
   private_zone = false
+}
+
+data "aws_route53_zone" "parent_cross_account" {
+  provider = aws.parent
+
+  count = var.create_public_hosted_zone && var.create_parent_ns_delegation && var.parent_hosted_zone_role_arn != "" ? 1 : 0
+
+  name         = var.parent_hosted_zone
+  private_zone = false
+}
+
+locals {
+  parent_hosted_zone_id = var.create_public_hosted_zone && var.create_parent_ns_delegation ? (
+    var.parent_hosted_zone_role_arn != "" ? data.aws_route53_zone.parent_cross_account[0].zone_id : data.aws_route53_zone.parent_same_account[0].zone_id
+  ) : null
 }
 
 resource "aws_route53_zone" "public" {
@@ -14,17 +30,25 @@ resource "aws_route53_zone" "public" {
   })
 }
 
-resource "aws_route53_record" "public_ns" {
-  count = var.create_public_hosted_zone ? 1 : 0
+resource "aws_route53_record" "public_ns_same_account" {
+  count = var.create_public_hosted_zone && var.create_parent_ns_delegation && var.parent_hosted_zone_role_arn == "" ? 1 : 0
 
-  zone_id = data.aws_route53_zone.parent[0].zone_id
+  zone_id = local.parent_hosted_zone_id
+  name    = aws_route53_zone.public[0].name
+  type    = "NS"
+  ttl     = 300
+  records = aws_route53_zone.public[0].name_servers
+}
 
-  name = aws_route53_zone.public[0].name
+resource "aws_route53_record" "public_ns_cross_account" {
+  provider = aws.parent
 
-  type = "NS"
+  count = var.create_public_hosted_zone && var.create_parent_ns_delegation && var.parent_hosted_zone_role_arn != "" ? 1 : 0
 
-  ttl = 300
-
+  zone_id = local.parent_hosted_zone_id
+  name    = aws_route53_zone.public[0].name
+  type    = "NS"
+  ttl     = 300
   records = aws_route53_zone.public[0].name_servers
 }
 

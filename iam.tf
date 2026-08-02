@@ -24,7 +24,7 @@ locals {
   vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
 
   iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
-  iam_policy_iam_name   = "ccf-restricted-${var.prefix}-iam-policy"
+  iam_policy_iam_name     = "ccf-restricted-${var.prefix}-iam-policy"
   iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
   iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
 

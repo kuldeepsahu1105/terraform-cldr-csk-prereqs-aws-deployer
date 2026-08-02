@@ -1,0 +1,17 @@
+repos:
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.96.1
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_validate
+        args:
+          - --args=-backend=false
+      - id: terraform_docs
+        args:
+          - --args=--output-file=docs/terraform-docs.md --output-mode=inject
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+        files: files/bastion-csk-installer-prereqs.sh.tftpl

@@ -48,8 +48,9 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `create_iam_policies = true` | Four CCF/CSK IAM policies attached to the IAM user |
 | `create_public_hosted_zone = true` | Delegated public Route 53 hosted zone |
 | `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
+| `create_parent_ns_delegation = true` | NS records added to parent zone in same account |
 
-> **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check.
+> **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Podman, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check.
 
 ---
 
@@ -199,7 +200,7 @@ create_bastion       = true   # recommended for SSH access and installer tooling
 |---|---|
 | **IaC runtime** | Terraform `>= 1.3` or OpenTofu `>= 1.6` |
 | **AWS credentials** | Environment variables, IAM role, or SSO profile with permissions to create VPC, EC2, EFS, S3, IAM, and Route 53 resources |
-| **Parent hosted zone** | Required only when `create_public_hosted_zone = true`; the parent zone must already exist and be manageable by your credentials |
+| **Parent hosted zone** | Required only when `create_public_hosted_zone = true` and `create_parent_ns_delegation = true`; the parent zone must exist in the **same AWS account** and be manageable by your credentials. For a parent zone in another account, set `create_parent_ns_delegation = false` and delegate manually using `route53_public_zone_name_servers` |
 | **Downstream installers** | `csk-cluster-manager` and/or `ccf-install` for the next deployment phase |
 
 ---
@@ -299,7 +300,12 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `bastion_image_name` | `string` | Ubuntu 24.04 Noble AMI pattern | AMI name filter (wildcards supported) |
 | `bastion_image_owner` | `string` | `099720109477` | AMI owner account (Canonical) |
 | `bastion_ssh_private_key_file` | `string` | `null` | Path to existing private key; `null` auto-generates RSA 4096-bit key |
-| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Source CIDRs allowed on port 22; empty list creates no SSH ingress rules |
+| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Source CIDRs for ports 22 and 443; empty list opens both to `0.0.0.0/0` |
+| `bastion_include_current_ip` | `bool` | `true` | Auto-add the public IP of the machine running Terraform to SSH/HTTPS allowed CIDRs |
+| `bastion_enable_ssm` | `bool` | `true` | Attach SSM instance profile for Session Manager access |
+| `bastion_ssm_only` | `bool` | `false` | Skip SSH key/rules; use SSM only (requires `bastion_enable_ssm = true`) |
+| `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
+| `bastion_imds_hop_limit` | `number` | `1` | Metadata hop limit when IMDSv2 is enabled; use `2` if containers need instance-role credentials |
 
 ### S3 bucket *(optional)*
 
@@ -325,8 +331,9 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `parent_hosted_zone` | `string` | `clouderapartners.click` | Existing parent public zone for delegation |
-| `create_public_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` public zone and NS records in parent |
+| `parent_hosted_zone` | `string` | `clouderapartners.click` | Parent domain used to form `<prefix>.<parent_hosted_zone>` |
+| `create_public_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` public zone |
+| `create_parent_ns_delegation` | `bool` | `true` | Auto-create NS records in the parent zone (same AWS account only) |
 | `create_private_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` private zone associated with the VPC |
 | `existing_public_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_public_hosted_zone = false` |
 | `existing_private_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_private_hosted_zone = false` |
@@ -351,46 +358,8 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `iam_user_name` | `create_iam_user = true` | Restricted IAM user name |
 | `iam_policy_names` | `create_iam_policies = true` | Map of EC2, IAM, Route 53, and S3 policy names |
 | `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone |
+| `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation |
 | `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone |
-
-### Commented outputs *(uncomment in `outputs.tf` to enable)*
-
-The following outputs are defined but commented out in `outputs.tf`. Uncomment the relevant blocks when you need them:
-
-```hcl
-/*
-output "public_subnet_ids" {
-  value       = [for s in values(aws_subnet.csk_public) : s.id]
-  description = "Public subnet IDs"
-}
-*/
-
-/*
-output "private_subnet_ids" {
-  value       = [for s in values(aws_subnet.csk_private) : s.id]
-  description = "Private subnet IDs"
-}
-*/
-
-/*
-output "bastion_public_ip" {
-  value       = var.create_bastion ? aws_instance.bastion[0].public_ip : ""
-  description = "Bastion public IP"
-}
-
-output "bastion_private_ip" {
-  value       = var.create_bastion ? aws_instance.bastion[0].private_ip : ""
-  description = "Bastion private IP"
-}
-*/
-```
-
-| Commented output | Description |
-|---|---|
-| `public_subnet_ids` | Public subnet IDs only (without names) |
-| `private_subnet_ids` | Private subnet IDs only (without names) |
-| `bastion_public_ip` | Bastion public IP address |
-| `bastion_private_ip` | Bastion private IP address |
 
 ### Example output
 
@@ -432,12 +401,12 @@ s3_bucket_name = "ccf-phnxai-ccf-artifacts"
 s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
 
 route53_private_zone = {
-  "id" = "Z06922422S0KREL0I3VO6"
-  "name" = "test.clouderapartners.click"
+  "id" = "Z0EXAMPLEPRIVATE1"
+  "name" = "phnxai.clouderapartners.click"
 }
 route53_public_zone = {
-  "id" = "Z06112133EUA6PKBRLGA9"
-  "name" = "test.clouderapartners.click"
+  "id" = "Z0EXAMPLEPUBLIC01"
+  "name" = "phnxai.clouderapartners.click"
 }
 ```
 
@@ -445,13 +414,14 @@ route53_public_zone = {
 
 ## Bastion Host
 
-When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
+When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh.tftpl` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
 
 ### Pre-installed tooling
 
 | Tool | Version / source |
 |---|---|
 | Docker CE | Latest from Docker apt repository; `ubuntu` user in `docker` group |
+| Podman | Latest from Ubuntu apt repository; `ubuntu` user added to `podman` group when present |
 | Ansible Core | `2.17.8` in shared venv at `/opt/csk-venv` (group `csk`, mode `2774`) |
 | Ansible collections | `ansible.posix`, `ansible.utils`, `ansible.netcommon`, `community.general`, `kubernetes.core`, `community.kubernetes` |
 | OpenTofu | `1.6.2` |
@@ -479,8 +449,57 @@ ssh -i <prefix>-bastion-ssh-key.pem ubuntu@$(terraform output -raw bastion_ip)
 
 The bastion is attached to:
 
-1. **Bastion SG** — SSH ingress from `bastion_ssh_allowed_cidrs` only
+1. **Bastion SG** — ingress rules:
+   - **22 (SSH)** and **443 (HTTPS)** from `bastion_ssh_allowed_cidrs` (or `0.0.0.0/0` when the list is empty), plus your current public IP when `bastion_include_current_ip = true` and CIDRs are specified
+   - **80 (HTTP)** open to `0.0.0.0/0` for ACME HTTP-01 certificate validation (Caddy)
 2. **Intra-cluster SG** — allows communication with private CSK/CCF nodes
+
+### Caddy configuration
+
+The bastion main Caddyfile is configured to load site definitions modularly:
+
+```
+import /etc/caddy/Caddyfile.d/*.caddyfile
+```
+
+Add individual site configs under `/etc/caddy/Caddyfile.d/` on the bastion (e.g. `myapp.caddyfile`).
+
+### IMDSv2 (instance metadata hardening)
+
+EC2 exposes instance metadata at `169.254.169.254` (IAM role credentials, user-data, etc.). **IMDSv1** allowed simple unauthenticated reads; **IMDSv2** requires a session token first, which mitigates many SSRF credential-theft attacks.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `bastion_require_imdsv2` | `false` | When `true`, sets `http_tokens = required` so only IMDSv2 is accepted |
+| `bastion_imds_hop_limit` | `1` | Limits how many network hops may reach metadata; see below |
+
+#### Impact on usage
+
+**No change** for normal operator workflows when enabled:
+
+- `terraform apply`, SSH, SSM Session Manager, AWS CLI v2 on the **host**, cloud-init, kubectl, Helm, Ansible, and OpenTofu continue to work (modern AWS tooling supports IMDSv2).
+
+**Possible change** in these cases:
+
+| Scenario | With `bastion_imds_hop_limit = 1` (default) | Workaround |
+|---|---|---|
+| Legacy scripts using plain `curl http://169.254.169.254/...` without a token | Fails when IMDSv2 is required | Update script to use IMDSv2 or AWS CLI/SDK |
+| **Docker/Podman containers** that expect the **instance IAM role** via metadata | Usually **cannot** reach metadata from inside the container | Set `bastion_imds_hop_limit = 2`, or pass credentials into the container explicitly |
+| AWS tools run **on the bastion host** (not in a container) | Works | — |
+
+The bastion SSM IAM role is intended for Session Manager and host-level AWS CLI use. If CSK/CCF install steps run **inside Docker/Podman** and rely on inheriting the EC2 instance profile through metadata, either keep `bastion_require_imdsv2 = false` or set `bastion_imds_hop_limit = 2` and accept the slightly wider metadata exposure to containers.
+
+Enabling or changing IMDS settings **replaces the bastion instance** on the next `terraform apply`.
+
+```hcl
+# Recommended when containers need instance-role credentials:
+bastion_require_imdsv2  = true
+bastion_imds_hop_limit  = 2
+
+# Maximum host-only hardening (containers cannot use instance metadata):
+bastion_require_imdsv2  = true
+bastion_imds_hop_limit  = 1
+```
 
 ---
 
@@ -507,10 +526,47 @@ When hosted zones are not created by this module, set `existing_public_hosted_zo
 
 | Zone | Condition | DNS name | Notes |
 |---|---|---|---|
-| Public | `create_public_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | NS delegation records added automatically to the parent zone |
+| Public | `create_public_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | Child zone created in the deployment account |
 | Private | `create_private_hosted_zone = true` | `<prefix>.<parent_hosted_zone>` | Associated with the VPC; resolves only inside the VPC |
 
 Both zones share the same DNS name but serve different scopes (internet-facing vs VPC-internal).
+
+### Parent zone delegation (same account vs different account)
+
+Public zone delegation depends on where the **parent** hosted zone (`parent_hosted_zone`, e.g. `clouderapartners.click`) lives:
+
+| Scenario | `create_parent_ns_delegation` | What Terraform does |
+|---|---|---|
+| Parent zone in the **same AWS account** | `true` (default) | Looks up the parent zone, creates the child zone, and adds NS records automatically |
+| Parent zone in a **different AWS account** | `false` | Creates the child zone only; you add NS records in the parent account manually |
+| No automatic delegation desired | `false` | Same as cross-account — use exported name servers |
+
+When `create_parent_ns_delegation = false`, after `terraform apply` retrieve the name servers:
+
+```bash
+terraform output route53_public_zone_name_servers
+```
+
+Then, in the AWS account that owns the parent zone, create an **NS** record set for `<prefix>.<parent_hosted_zone>` pointing to those four name servers. Example for prefix `phnxai`:
+
+```
+phnxai.clouderapartners.click  NS  ns-1234.awsdns-12.org
+                               NS  ns-567.awsdns-34.net
+                               NS  ns-890.awsdns-56.co.uk
+                               NS  ns-123.awsdns-78.com
+```
+
+> **Note:** The private hosted zone is always created in the deployment VPC and does not require parent-zone delegation. Only the public zone needs NS records in the parent domain for internet resolution.
+
+### Example: parent zone in a different AWS account
+
+```hcl
+prefix                   = "phnxai"
+parent_hosted_zone       = "clouderapartners.click"
+create_public_hosted_zone  = true
+create_parent_ns_delegation = false   # parent zone managed elsewhere
+create_private_hosted_zone = true
+```
 
 ---
 
@@ -549,6 +605,7 @@ create_efs = true
 
 parent_hosted_zone           = "clouderapartners.click"
 create_public_hosted_zone    = true
+create_parent_ns_delegation  = true    # set false if parent zone is in another AWS account
 create_private_hosted_zone   = true
 ```
 
