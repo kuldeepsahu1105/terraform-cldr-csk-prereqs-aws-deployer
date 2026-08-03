@@ -435,6 +435,26 @@ When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instanc
 
 The shared Python venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
 
+### Bootstrap logs
+
+User-data output is persisted on the bastion so you can review it after provisioning:
+
+| Log file | Contents |
+|---|---|
+| `/var/log/csk-bastion-userdata.log` | Full CSK bootstrap script output (timestamped); written by this module |
+| `/var/log/cloud-init-output.log` | Default cloud-init capture of all user-data stdout/stderr |
+| `/var/log/cloud-init.log` | cloud-init internal execution log |
+
+Check bootstrap status and logs after SSH or SSM access:
+
+```bash
+cloud-init status
+sudo tail -f /var/log/csk-bastion-userdata.log
+sudo less /var/log/cloud-init-output.log
+```
+
+If provisioning fails, these files show which install step failed without re-running the instance.
+
 ### SSH access
 
 Use the generated key or the ready-made output command:

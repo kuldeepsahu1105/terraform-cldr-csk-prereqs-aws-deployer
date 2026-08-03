@@ -21,7 +21,17 @@
 #####################################################
 
 set -euo pipefail
+
+LOG_FILE="/var/log/csk-bastion-userdata.log"
+install -d -m 0755 /var/log
+touch "$LOG_FILE"
+chmod 0644 "$LOG_FILE"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
 log() { echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] $*"; }
+
+log "=== CSK bastion userdata bootstrap started ==="
+log "Bootstrap log: $LOG_FILE"
 
 ANSIBLE_CORE_VERSION="${ansible_core_version}"
 TOFU_VERSION="${tofu_version}"
@@ -239,3 +249,4 @@ EOF
 done
 
 log "=== Provisioning complete ==="
+log "Review bootstrap output anytime: sudo less $LOG_FILE"
