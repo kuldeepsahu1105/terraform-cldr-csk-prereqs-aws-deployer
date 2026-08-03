@@ -212,11 +212,6 @@ output "iam_policy_names" {
   description = "Names of the IAM policies created"
 }
 
-output "csk_prereqs" {
-  value       = local.csk_prereqs
-  description = "Structured bundle of key prerequisites for downstream CSK/CCF installers"
-}
-
 output "csk_prereqs_json_file" {
   value       = var.write_csk_prereqs_json ? local_file.csk_prereqs_json[0].filename : ""
   description = "Local path to the generated CSK prerequisites JSON file"
