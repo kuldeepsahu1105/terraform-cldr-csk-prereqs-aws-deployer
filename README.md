@@ -161,7 +161,7 @@ flowchart TB
 - **NAT Gateways** are created only when `create_public_subnet = true`, one per public subnet. Private route tables receive a default route via NAT when NAT Gateways exist.
 - **Bastion** is placed in the first public subnet, carries both the bastion SSH security group and the intra-cluster security group, and can reach private cluster nodes directly.
 - **EFS mount targets** are created in every private subnet when `create_efs = true`.
-- **IAM policies** scope EC2/ELB operations to the created VPC, IAM operations to `{prefix}-csk-*` roles/policies, Route 53 to the created or referenced zones, and S3 to the created bucket.
+- **IAM policies** scope EC2/ELB operations to the created VPC, IAM operations to `{prefix}-*` roles/policies, Route 53 to the created or referenced zones, and S3 to the created bucket.
 
 ---
 
@@ -255,7 +255,7 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 
 | Variable | Type | Description |
 |---|---|---|
-| `prefix` | `string` | Deployment prefix for all resources (4–10 characters) |
+| `prefix` | `string` | Deployment prefix for all resources (4–10 characters). **All downstream CSK, CCF, and AWC resources must use this same prefix** — see [IAM Resources](#iam-resources). |
 | `aws_region` | `string` | AWS region (e.g. `us-east-1`) |
 
 ### General
@@ -320,6 +320,7 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 |---|---|---|---|
 | `create_iam_user` | `bool` | `false` | Create IAM user `<prefix>-csk-ccf-awc-restricted` and export credentials CSV |
 | `create_iam_policies` | `bool` | `false` | Create and attach four scoped IAM policies to the user |
+| `iam_additional_name_patterns` | `list(string)` | `[]` | Extra wildcard name patterns beyond the default `<prefix>-*` |
 
 ### EFS *(optional)*
 
@@ -527,12 +528,14 @@ bastion_imds_hop_limit  = 1
 
 When `create_iam_user = true` and `create_iam_policies = true`, the module creates:
 
+> **Important — consistent prefix required:** The restricted IAM user can only manage IAM roles, policies, instance profiles, and EC2 instances whose **names start with `<prefix>-`**. You must ensure that **all** resources created by downstream CSK, CCF, and AWC installers use the **same `prefix`** value defined here (e.g. `phnxai-csk-vpc`, `phnxai-awc-proj-1-1-kubernetes-node`). If a project, cluster, or instance is created with a different name prefix, IAM operations such as `iam:CreateRole` or `ec2:RunInstances` will fail with **AccessDenied**. Use `iam_additional_name_patterns` only when you intentionally need names outside `<prefix>-*`.
+
 | Resource | Name / location |
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
 | EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
-| IAM policy | `ccf-restricted-<prefix>-iam-policy` — role/policy/instance-profile management for `{prefix}-csk-*` resources |
+| IAM policy | `ccf-restricted-<prefix>-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
 | Route 53 policy | `ccf-restricted-<prefix>-route53-policy` — change records in created or referenced hosted zones |
 | S3 policy | `ccf-restricted-<prefix>-s3-policy` — list/read/write/delete on the created S3 bucket |
 

@@ -9,16 +9,29 @@ locals {
     "arn:aws:route53:::change/*",
   ]
 
+  iam_managed_name_patterns = concat(
+    ["${var.prefix}-*"],
+    var.iam_additional_name_patterns,
+  )
+
   iam_csk_role_arns = [
-    "arn:${data.aws_partition.current.partition}:iam::*:role/${var.prefix}-csk-*",
+    for pattern in local.iam_managed_name_patterns :
+    "arn:${data.aws_partition.current.partition}:iam::*:role/${pattern}"
   ]
 
   iam_csk_policy_arns = [
-    "arn:${data.aws_partition.current.partition}:iam::*:policy/${var.prefix}-csk-*",
+    for pattern in local.iam_managed_name_patterns :
+    "arn:${data.aws_partition.current.partition}:iam::*:policy/${pattern}"
   ]
 
+  iam_attachable_policy_arns = concat(
+    local.iam_csk_policy_arns,
+    ["arn:${data.aws_partition.current.partition}:iam::aws:policy/*"],
+  )
+
   iam_csk_instance_profile_arns = [
-    "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${var.prefix}-csk-*",
+    for pattern in local.iam_managed_name_patterns :
+    "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${pattern}"
   ]
 
   vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
@@ -29,7 +42,10 @@ locals {
   iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
 
   # TerminateInstances uses resource tags, not ec2:Vpc, for authorization context.
-  ec2_instance_name_tag_pattern = "${var.prefix}-csk-*"
+  ec2_instance_name_tag_patterns = concat(
+    ["${var.prefix}-*"],
+    var.iam_additional_name_patterns,
+  )
 }
 
 # ------- IAM User + Policies (optional) -------
@@ -117,7 +133,7 @@ data "aws_iam_policy_document" "ccf_restricted_ec2" {
     condition {
       test     = "StringLike"
       variable = "ec2:ResourceTag/Name"
-      values   = [local.ec2_instance_name_tag_pattern]
+      values   = local.ec2_instance_name_tag_patterns
     }
   }
 
@@ -137,7 +153,7 @@ data "aws_iam_policy_document" "ccf_restricted_ec2" {
     condition {
       test     = "StringLike"
       variable = "ec2:ResourceTag/Name"
-      values   = [local.ec2_instance_name_tag_pattern]
+      values   = local.ec2_instance_name_tag_patterns
     }
   }
 
@@ -275,9 +291,17 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
       "iam:DeleteRolePolicy",
       "iam:PutRolePolicy",
       "iam:UpdateAssumeRolePolicy",
+      "iam:TagRole",
+      "iam:UntagRole",
     ]
 
-    resources = local.iam_csk_role_arns
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "iam:RoleName"
+      values   = local.iam_managed_name_patterns
+    }
   }
 
   statement {
@@ -293,7 +317,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     condition {
       test     = "ArnLike"
       variable = "iam:PolicyARN"
-      values   = local.iam_csk_policy_arns
+      values   = local.iam_attachable_policy_arns
     }
   }
 
@@ -305,9 +329,17 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
       "iam:CreateInstanceProfile",
       "iam:DeleteInstanceProfile",
       "iam:RemoveRoleFromInstanceProfile",
+      "iam:TagInstanceProfile",
+      "iam:UntagInstanceProfile",
     ]
 
-    resources = local.iam_csk_instance_profile_arns
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "iam:InstanceProfileName"
+      values   = local.iam_managed_name_patterns
+    }
   }
 
   statement {
@@ -317,9 +349,17 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
       "iam:CreatePolicy",
       "iam:CreatePolicyVersion",
       "iam:DeletePolicy",
+      "iam:TagPolicy",
+      "iam:UntagPolicy",
     ]
 
-    resources = local.iam_csk_policy_arns
+    resources = ["*"]
+
+    condition {
+      test     = "StringLike"
+      variable = "iam:PolicyName"
+      values   = local.iam_managed_name_patterns
+    }
   }
 
   statement {
@@ -334,6 +374,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
       values = [
         "ec2.amazonaws.com",
         "elasticloadbalancing.amazonaws.com",
+        "autoscaling.amazonaws.com",
       ]
     }
   }

@@ -1,6 +1,6 @@
 # ------- Required -------
 
-prefix     = "phnxai"    # 4-10 characters; used as a name prefix for all resources
+prefix     = "phnxai"    # 4-10 characters; ALL CSK/CCF/AWC project resources must use this same prefix (e.g. phnxai-*)
 aws_region = "us-east-1"
 
 tags = {

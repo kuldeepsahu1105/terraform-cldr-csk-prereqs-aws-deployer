@@ -236,6 +236,12 @@ variable "create_iam_policies" {
   default     = false
 }
 
+variable "iam_additional_name_patterns" {
+  description = "Extra IAM/EC2 Name-tag wildcard patterns merged with the default <prefix>-* pattern."
+  type        = list(string)
+  default     = []
+}
+
 variable "create_efs" {
   description = "Flag to determine if EFS should be created"
   type        = bool
