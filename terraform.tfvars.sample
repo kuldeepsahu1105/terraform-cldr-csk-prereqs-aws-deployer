@@ -82,6 +82,7 @@ bastion_ssh_private_key_file = null    # null = auto-generate; or set to e.g. "~
 
 bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]    # Also used for HTTPS (443)
 bastion_include_current_ip = true    # Auto-add your public IP at terraform apply time
+# bastion_operator_public_ip = "203.0.113.10"   # Optional: skip live lookup if checkip/ipify are blocked
 bastion_enable_ssm         = true    # IAM profile for SSM Session Manager
 bastion_ssm_only           = false   # true = no SSH key/rules; connect via SSM only
 # bastion_require_imdsv2   = false   # true = require IMDSv2 on instance metadata

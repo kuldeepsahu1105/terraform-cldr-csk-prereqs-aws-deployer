@@ -302,6 +302,7 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `bastion_ssh_private_key_file` | `string` | `null` | Path to existing private key; `null` auto-generates RSA 4096-bit key |
 | `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Source CIDRs for ports 22 and 443; empty list opens both to `0.0.0.0/0` |
 | `bastion_include_current_ip` | `bool` | `true` | Auto-add the public IP of the machine running Terraform to SSH/HTTPS allowed CIDRs |
+| `bastion_operator_public_ip` | `string` | `""` | Set manually to skip live IP lookup when corporate network blocks lookup endpoints |
 | `bastion_enable_ssm` | `bool` | `true` | Attach SSM instance profile for Session Manager access |
 | `bastion_ssm_only` | `bool` | `false` | Skip SSH key/rules; use SSM only (requires `bastion_enable_ssm = true`) |
 | `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
@@ -471,7 +472,7 @@ ssh -i <prefix>-bastion-ssh-key.pem ubuntu@$(terraform output -raw bastion_ip)
 The bastion is attached to:
 
 1. **Bastion SG** — ingress rules:
-   - **22 (SSH)** and **443 (HTTPS)** from `bastion_ssh_allowed_cidrs` (or `0.0.0.0/0` when the list is empty), plus your current public IP when `bastion_include_current_ip = true` and CIDRs are specified
+   - **22 (SSH)** and **443 (HTTPS)** from `bastion_ssh_allowed_cidrs` (or `0.0.0.0/0` when the list is empty), plus your current public IP when `bastion_include_current_ip = true` and CIDRs are specified (set `bastion_operator_public_ip` manually if live lookup fails)
    - **80 (HTTP)** open to `0.0.0.0/0` for ACME HTTP-01 certificate validation (Caddy)
 2. **Intra-cluster SG** — allows communication with private CSK/CCF nodes
 

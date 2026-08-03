@@ -170,6 +170,12 @@ variable "bastion_include_current_ip" {
   default     = true
 }
 
+variable "bastion_operator_public_ip" {
+  type        = string
+  description = "Optional operator public IPv4 address. When set, skips live IP lookup (useful behind restrictive networks). /32 is appended automatically unless already present."
+  default     = ""
+}
+
 variable "bastion_enable_ssm" {
   type        = bool
   description = "Attach an IAM instance profile with AmazonSSMManagedInstanceCore so the bastion is reachable via AWS Systems Manager Session Manager."

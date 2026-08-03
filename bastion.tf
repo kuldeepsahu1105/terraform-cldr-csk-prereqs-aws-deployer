@@ -19,8 +19,11 @@ locals {
   bastion_create_keypair = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
   bastion_use_ssh        = var.create_bastion && !var.bastion_ssm_only
   bastion_use_ssm        = var.create_bastion && var.bastion_enable_ssm
-  bastion_operator_ip_cidr = var.create_bastion && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? [
-    "${chomp(data.http.bastion_operator_ip[0].response_body)}/32"
+  bastion_lookup_operator_ip = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 && var.bastion_operator_public_ip == ""
+  bastion_operator_ip_cidr = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? [
+    var.bastion_operator_public_ip != "" ? (
+      can(regex("/32$", var.bastion_operator_public_ip)) ? var.bastion_operator_public_ip : "${trimspace(var.bastion_operator_public_ip)}/32"
+    ) : "${trimspace(data.external.bastion_operator_ip[0].result.ip)}/32"
   ] : []
   bastion_allowed_cidrs = var.create_bastion && local.bastion_use_ssh ? (
     length(var.bastion_ssh_allowed_cidrs) > 0 ? distinct(concat(
@@ -39,13 +42,10 @@ locals {
   }
 }
 
-data "http" "bastion_operator_ip" {
-  count = var.create_bastion && !var.bastion_ssm_only && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? 1 : 0
-  url   = "https://checkip.amazonaws.com"
+data "external" "bastion_operator_ip" {
+  count = local.bastion_lookup_operator_ip ? 1 : 0
 
-  request_headers = {
-    Accept = "text/plain"
-  }
+  program = ["bash", abspath("${path.module}/files/lookup-operator-public-ip.sh")]
 }
 
 data "aws_ami" "bastion" {
