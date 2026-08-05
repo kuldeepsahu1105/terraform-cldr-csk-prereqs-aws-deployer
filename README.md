@@ -646,28 +646,26 @@ All outputs are always defined. When a feature is disabled, string outputs are `
 
 ### Example output
 
-Typical full deployment (`prefix = "coepse"`, `aws_region = "us-west-1"`):
+Typical full deployment (`prefix = "coepse"`, `aws_region = "us-west-1"`). Infrastructure IDs and IPs below are illustrative placeholders:
 
 ```bash
 Outputs:
 
 acm_certificate_arn = ""
 bastion_allowed_cidrs = tolist([
-  "137.83.231.109/32",
-  "137.83.231.11/32",
-  "208.127.31.110/32",
-  "208.127.31.11/32",
-  "139.180.248.227/32",
+  "203.0.113.10/32",
+  "203.0.113.11/32",
+  "198.51.100.20/32",
 ])
-bastion_instance_id = "i-0b1128eb7cd5842ab"
-bastion_ip = "13.56.14.229"
+bastion_instance_id = "i-0123456789abcdef0"
+bastion_ip = "203.0.113.50"
 bastion_keypair_name = "coepse-csk-bastion-keypair"
 bastion_ssh_key_file = "./coepse-bastion-ssh-key.pem"
-bastion_ssh_login_command = "ssh -i ./coepse-bastion-ssh-key.pem ubuntu@13.56.14.229"
-bastion_ssm_connect_command = "aws ssm start-session --target i-0b1128eb7cd5842ab --region us-west-1"
+bastion_ssh_login_command = "ssh -i ./coepse-bastion-ssh-key.pem ubuntu@203.0.113.50"
+bastion_ssm_connect_command = "aws ssm start-session --target i-0123456789abcdef0 --region us-west-1"
 cost_report_file = "./coepse-cost-report.txt"
 csk_prereqs_json_file = "./coepse-csk-prereqs.json"
-efs_id = "fs-01a5a75309c21bae9"
+efs_id = "fs-0abc1234567890def"
 iam_policy_names = tomap({
   "ccf_restricted_ec2" = "ccf-restricted-coepse-ec2-policy"
   "ccf_restricted_iam" = "ccf-restricted-coepse-iam-policy"
@@ -677,34 +675,34 @@ iam_policy_names = tomap({
 iam_user_name = "coepse-csk-ccf-awc-restricted"
 private_subnets = [
   {
-    "id" = "subnet-00fdeb2fa39d67b5d"
+    "id" = "subnet-0abc1234567890def"
     "name" = "coepse-csk-private-01"
   },
 ]
 public_subnets = [
   {
-    "id" = "subnet-069256225f07d2dd3"
+    "id" = "subnet-0def9876543210abc"
     "name" = "coepse-csk-public-01"
   },
 ]
 route53_private_zone = {
-  "id" = "Z0100493U3IZB3BRFFFB"
+  "id" = "Z0EXAMPLEPRIVATE1"
   "name" = "coepse.clouderapartners.click"
 }
 route53_public_zone = {
-  "id" = "Z04907671U9I3LR5PYMG9"
+  "id" = "Z0EXAMPLEPUBLIC01"
   "name" = "coepse.clouderapartners.click"
 }
 route53_public_zone_name_servers = tolist([
-  "ns-1209.awsdns-23.org",
-  "ns-1920.awsdns-48.co.uk",
-  "ns-452.awsdns-56.com",
-  "ns-812.awsdns-37.net",
+  "ns-1234.awsdns-12.org",
+  "ns-567.awsdns-34.co.uk",
+  "ns-890.awsdns-56.com",
+  "ns-123.awsdns-78.net",
 ])
 s3_bucket_arn = "arn:aws:s3:::ccf-coepse-ccf-artifacts"
 s3_bucket_name = "ccf-coepse-ccf-artifacts"
 vpc_cidr = "10.0.0.0/16"
-vpc_id = "vpc-04f9de1ae848565a1"
+vpc_id = "vpc-0abc1234567890def"
 ```
 
 Retrieve individual values after apply:
