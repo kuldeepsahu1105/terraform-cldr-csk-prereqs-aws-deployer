@@ -8,9 +8,16 @@ tags = {
 }
 
 # ------- VPC -------
+# create_vpc=false → existing_vpc_id required; vpc_cidr ignored (read from VPC)
+# create_bastion=true → create_public_subnet=true required
+# bastion_ssm_only=true → bastion_enable_ssm=true required
+# create_acm_certificate=true → create_public_hosted_zone=true required
+# create_s3_bucket=true → s3_bucket_name must be non-empty
 
-# vpc_name = "csk01-csk-vpc"    # Defaults to "<prefix>-csk-vpc"
-vpc_cidr = "10.0.0.0/16"
+# vpc_name = "csk01-csk-vpc"    # Defaults to "<prefix>-csk-vpc" when create_vpc = true
+create_vpc        = true
+# existing_vpc_id = "vpc-0fa61e54400f2c173"   # Required when create_vpc = false
+vpc_cidr = "10.0.0.0/16"   # Used only when create_vpc = true
 
 # ------- Private Network infrastructure -------
 # Private subnets are tagged kubernetes.io/role/internal-elb=1 (required by

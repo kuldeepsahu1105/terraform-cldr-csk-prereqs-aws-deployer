@@ -3,8 +3,8 @@ locals {
     prefix     = var.prefix
     aws_region = var.aws_region
     vpc = {
-      id   = aws_vpc.csk.id
-      cidr = aws_vpc.csk.cidr_block
+      id   = local.vpc_id
+      cidr = local.vpc_cidr
     }
     private_subnets = [
       for s in values(aws_subnet.csk_private) : {

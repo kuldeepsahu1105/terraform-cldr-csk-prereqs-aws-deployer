@@ -34,7 +34,7 @@ locals {
     "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${pattern}"
   ]
 
-  vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${aws_vpc.csk.id}"
+  vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${local.vpc_id}"
 
   iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
   iam_policy_iam_name     = "ccf-restricted-${var.prefix}-iam-policy"

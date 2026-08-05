@@ -133,7 +133,7 @@ resource "aws_security_group" "bastion" {
   count       = var.create_bastion ? 1 : 0
   name        = local.bastion_sg_name
   description = "SSH, HTTPS, and ACME HTTP access to bastion host [${var.prefix}]"
-  vpc_id      = aws_vpc.csk.id
+  vpc_id      = local.vpc_id
 
   tags = merge(local.common_tags, { Name = local.bastion_sg_name })
 }
@@ -224,17 +224,6 @@ resource "aws_instance" "bastion" {
     Name = local.bastion_name
     Role = "bastion"
   })
-
-  lifecycle {
-    precondition {
-      condition     = var.create_public_subnet
-      error_message = "create_bastion = true requires create_public_subnet = true so that a public subnet exists."
-    }
-    precondition {
-      condition     = !var.bastion_ssm_only || var.bastion_enable_ssm
-      error_message = "bastion_ssm_only = true requires bastion_enable_ssm = true."
-    }
-  }
 }
 
 resource "null_resource" "bastion_ready" {

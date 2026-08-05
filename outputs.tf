@@ -3,12 +3,12 @@
 ########################################
 
 output "vpc_id" {
-  value       = aws_vpc.csk.id
-  description = "VPC ID"
+  value       = local.vpc_id
+  description = "VPC ID (created or existing)"
 }
 
 output "vpc_cidr" {
-  value       = aws_vpc.csk.cidr_block
+  value       = local.vpc_cidr
   description = "VPC CIDR block"
 }
 

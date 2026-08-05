@@ -18,7 +18,16 @@ data "aws_availability_zones" "csk" {
 
 data "aws_partition" "current" {}
 
+data "aws_vpc" "existing" {
+  count = var.create_vpc ? 0 : 1
+
+  id = var.existing_vpc_id
+}
+
 locals {
+  vpc_id   = var.create_vpc ? aws_vpc.csk[0].id : data.aws_vpc.existing[0].id
+  vpc_cidr = var.create_vpc ? aws_vpc.csk[0].cidr_block : data.aws_vpc.existing[0].cidr_block
+
   vpc_name        = var.vpc_name != "" ? var.vpc_name : "${var.prefix}-csk-vpc"
   nat_name        = var.nat_gateway_name != "" ? var.nat_gateway_name : "${var.prefix}-csk-nat"
   rt_public_name  = var.public_route_table_name != "" ? var.public_route_table_name : "${var.prefix}-csk-public"
@@ -28,7 +37,7 @@ locals {
   public_subnet_name = var.public_subnet_name != "" ? var.public_subnet_name : "${var.prefix}-csk-public"
   public_subnets = length(var.public_subnets) > 0 ? var.public_subnets : tolist([{
     name = "${local.public_subnet_name}-01"
-    cidr = cidrsubnet(var.vpc_cidr, 8, 0)
+    cidr = cidrsubnet(local.vpc_cidr, 8, 0)
     az   = data.aws_availability_zones.csk.names[0]
     tags = {}
   }])
@@ -36,7 +45,7 @@ locals {
   private_subnet_name = var.private_subnet_name != "" ? var.private_subnet_name : "${var.prefix}-csk-private"
   private_subnets = length(var.private_subnets) > 0 ? var.private_subnets : tolist([{
     name = "${local.private_subnet_name}-01"
-    cidr = cidrsubnet(var.vpc_cidr, 8, 1)
+    cidr = cidrsubnet(local.vpc_cidr, 8, 1)
     az   = data.aws_availability_zones.csk.names[0]
     tags = {}
   }])
@@ -50,6 +59,8 @@ locals {
 # ------- VPC -------
 
 resource "aws_vpc" "csk" {
+  count = var.create_vpc ? 1 : 0
+
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
   enable_dns_support   = true
@@ -65,7 +76,7 @@ resource "aws_vpc" "csk" {
 resource "aws_internet_gateway" "csk" {
   count = var.create_public_subnet ? 1 : 0
 
-  vpc_id = aws_vpc.csk.id
+  vpc_id = local.vpc_id
 
   tags = merge(local.common_tags, { Name = "${var.prefix}-csk-igw" })
 }
@@ -74,7 +85,7 @@ resource "aws_internet_gateway" "csk" {
 resource "aws_subnet" "csk_public" {
   for_each = var.create_public_subnet ? { for idx, subnet in local.public_subnets : idx => subnet } : {}
 
-  vpc_id                  = aws_vpc.csk.id
+  vpc_id                  = local.vpc_id
   cidr_block              = each.value.cidr
   map_public_ip_on_launch = true
   availability_zone       = each.value.az
@@ -85,7 +96,7 @@ resource "aws_subnet" "csk_public" {
 resource "aws_route_table" "csk_public" {
   for_each = var.create_public_subnet ? { for idx, subnet in local.public_subnets : idx => subnet } : {}
 
-  vpc_id = aws_vpc.csk.id
+  vpc_id = local.vpc_id
 
   tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_public_name, index(local.public_subnets, each.value) + 1) })
 
@@ -134,7 +145,7 @@ resource "aws_nat_gateway" "csk" {
 resource "aws_subnet" "csk_private" {
   for_each = { for idx, subnet in local.private_subnets : idx => subnet }
 
-  vpc_id                  = aws_vpc.csk.id
+  vpc_id                  = local.vpc_id
   cidr_block              = each.value.cidr
   map_public_ip_on_launch = false
   availability_zone       = each.value.az
@@ -156,7 +167,7 @@ resource "aws_subnet" "csk_private" {
 resource "aws_route_table" "csk_private" {
   for_each = { for idx, subnet in local.private_subnets : idx => subnet }
 
-  vpc_id = aws_vpc.csk.id
+  vpc_id = local.vpc_id
 
   tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_private_name, index(local.private_subnets, each.value) + 1) })
 
@@ -181,7 +192,7 @@ resource "aws_route_table_association" "csk_private" {
 
 # Intra-cluster traffic
 resource "aws_security_group" "csk" {
-  vpc_id      = aws_vpc.csk.id
+  vpc_id      = local.vpc_id
   name        = local.sg_intra_name
   description = "Intra-cluster traffic [${var.prefix}]"
 

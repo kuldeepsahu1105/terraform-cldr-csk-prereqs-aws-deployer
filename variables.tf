@@ -44,13 +44,35 @@ variable "tags" {
 
 variable "vpc_name" {
   type        = string
-  description = "VPC name"
+  description = "VPC name when create_vpc = true"
   default     = ""
+}
+
+variable "create_vpc" {
+  type        = bool
+  description = "When true (default), create a new VPC. When false, deploy subnets and other resources into existing_vpc_id."
+  default     = true
+}
+
+variable "existing_vpc_id" {
+  type        = string
+  description = "Existing VPC ID to use when create_vpc = false (e.g. vpc-0fa61e54400f2c173)."
+  default     = ""
+
+  validation {
+    condition     = var.create_vpc || var.existing_vpc_id != ""
+    error_message = "existing_vpc_id must be set when create_vpc is false."
+  }
+
+  validation {
+    condition     = !var.create_vpc || var.existing_vpc_id == ""
+    error_message = "Leave existing_vpc_id empty when create_vpc is true."
+  }
 }
 
 variable "vpc_cidr" {
   type        = string
-  description = "VPC CIDR block"
+  description = "VPC CIDR block when create_vpc = true. Ignored when create_vpc = false (CIDR is read from the existing VPC)."
   default     = "10.0.0.0/16"
 }
 
@@ -132,6 +154,11 @@ variable "create_bastion" {
   type        = bool
   description = "Create a bastion (SSH jump host) in the first public subnet. Requires create_public_subnet = true."
   default     = false
+
+  validation {
+    condition     = !var.create_bastion || var.create_public_subnet
+    error_message = "create_bastion = true requires create_public_subnet = true."
+  }
 }
 
 variable "bastion_instance_type" {
@@ -186,6 +213,16 @@ variable "bastion_ssm_only" {
   type        = bool
   description = "When true, skip SSH key pair and SSH security group rules; access the bastion only via SSM Session Manager (requires bastion_enable_ssm = true)."
   default     = false
+
+  validation {
+    condition     = !var.bastion_ssm_only || var.bastion_enable_ssm
+    error_message = "bastion_ssm_only = true requires bastion_enable_ssm = true."
+  }
+
+  validation {
+    condition     = !var.bastion_ssm_only || var.create_bastion
+    error_message = "bastion_ssm_only = true requires create_bastion = true."
+  }
 }
 
 variable "bastion_require_imdsv2" {
@@ -216,6 +253,11 @@ variable "create_s3_bucket" {
   description = "Flag to determine if an S3 bucket should be created"
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.create_s3_bucket || var.s3_bucket_name != ""
+    error_message = "create_s3_bucket = true requires s3_bucket_name to be non-empty."
+  }
 }
 
 variable "s3_bucket_name" {
@@ -228,6 +270,11 @@ variable "s3_bucket_advanced_features" {
   description = "When true and create_s3_bucket is true, enable versioning, SSE-S3 encryption, public access block, and a noncurrent version lifecycle rule on the bucket."
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.s3_bucket_advanced_features || (var.create_s3_bucket && var.s3_bucket_name != "")
+    error_message = "s3_bucket_advanced_features = true requires create_s3_bucket = true and s3_bucket_name to be set."
+  }
 }
 
 variable "create_iam_user" {
@@ -240,6 +287,11 @@ variable "create_iam_policies" {
   description = "Flag to determine if IAM policies should be created"
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.create_iam_policies || var.create_iam_user
+    error_message = "create_iam_policies = true requires create_iam_user = true."
+  }
 }
 
 variable "iam_additional_name_patterns" {
@@ -271,18 +323,33 @@ variable "create_parent_ns_delegation" {
   description = "When create_public_hosted_zone is true, create NS delegation records in the parent hosted zone. Set to false when the parent zone is in a different AWS account (or not manageable by these credentials); the child zone is still created and its name servers are exported for manual delegation."
   type        = bool
   default     = true
+
+  validation {
+    condition     = !var.create_parent_ns_delegation || var.create_public_hosted_zone
+    error_message = "create_parent_ns_delegation = true requires create_public_hosted_zone = true."
+  }
 }
 
 variable "parent_hosted_zone_role_arn" {
   description = "Optional IAM role ARN to assume in the parent hosted zone AWS account when create_parent_ns_delegation is true. Leave empty when the parent zone is in the same account as this deployment."
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.parent_hosted_zone_role_arn == "" || (var.create_public_hosted_zone && var.create_parent_ns_delegation)
+    error_message = "parent_hosted_zone_role_arn requires create_public_hosted_zone = true and create_parent_ns_delegation = true."
+  }
 }
 
 variable "create_acm_certificate" {
   description = "When true and create_public_hosted_zone is true, request an ACM certificate for *.<prefix>.<parent_hosted_zone> with DNS validation records in the public hosted zone."
   type        = bool
   default     = false
+
+  validation {
+    condition     = !var.create_acm_certificate || var.create_public_hosted_zone
+    error_message = "create_acm_certificate = true requires create_public_hosted_zone = true."
+  }
 }
 
 variable "create_private_hosted_zone" {

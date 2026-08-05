@@ -11,6 +11,8 @@ Terraform root module that provisions the AWS VPC and supporting infrastructure 
 - [Repository Structure](#repository-structure)
 - [Architecture](#architecture)
 - [Connectivity Models](#connectivity-models)
+- [Existing VPC Mode](#existing-vpc-mode)
+- [Variable Dependencies and Conditional Logic](#variable-dependencies-and-conditional-logic)
 - [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
 - [Input Variables](#input-variables)
@@ -33,7 +35,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 
 **Always created**
 
-- VPC with DNS hostnames and DNS resolution enabled
+- VPC with DNS hostnames and DNS resolution enabled — **or** use an existing VPC when `create_vpc = false`
 - One or more private subnets (tagged for internal ELB placement)
 - Per-subnet private route tables
 - Intra-cluster security group (self-referencing ingress for pod/node traffic)
@@ -219,6 +221,188 @@ create_bastion       = true   # recommended for SSH access and installer tooling
 
 ---
 
+## Existing VPC Mode
+
+Use an existing VPC when CSK/CCF prerequisites should be added to shared or centrally managed network infrastructure instead of creating a dedicated VPC.
+
+### End-to-end parity with new VPC
+
+For the same downstream CSK/CCF workflow as a greenfield deploy, set `create_vpc = false`, provide `existing_vpc_id`, and keep all other flags the same (`create_public_subnet`, `create_bastion`, `create_efs`, etc.). Subnets, security groups, bastion, EFS, S3, IAM, Route 53, ACM, and JSON export behave identically — only the VPC resource is skipped in favour of a data lookup.
+
+**Works end-to-end when:**
+
+- The existing VPC has **free CIDR space** for new subnets (or you specify non-overlapping CIDRs)
+- The VPC has **DNS support and DNS hostnames enabled** (required for private Route 53 zones)
+- For public/bastion mode: the VPC does **not** already have an Internet Gateway attached (this module creates one when `create_public_subnet = true`)
+
+**Does not reuse existing subnets** — the module always creates new subnets, route tables, and security groups inside the VPC you specify.
+
+### Recommended configuration
+
+```hcl
+create_vpc        = false
+existing_vpc_id   = "vpc-0fa61e54400f2c173"
+aws_region        = "us-east-1"
+prefix            = "phnxai"
+
+# Required in practice: explicit CIDRs that fit inside the VPC and do not overlap existing subnets
+private_subnets = [
+  { name = "phnxai-csk-private-01", cidr = "10.0.101.0/24", az = "us-east-1a", tags = {} },
+]
+
+create_public_subnet = true   # set false if VPC already has an IGW and public connectivity
+public_subnets = [
+  { name = "phnxai-csk-public-01", cidr = "10.0.100.0/24", az = "us-east-1a", tags = {} },
+]
+
+create_bastion = true
+create_efs     = true
+# ... remaining flags unchanged from a new-VPC deployment
+```
+
+### Existing VPC checklist
+
+| Step | Action |
+|---|---|
+| 1 | Confirm `existing_vpc_id` is in the same region as `aws_region` |
+| 2 | Verify DNS support/hostnames are enabled on the VPC in AWS |
+| 3 | Plan subnet CIDRs that fit inside the VPC CIDR and avoid overlap with existing subnets |
+| 4 | If the VPC already has an IGW, set `create_public_subnet = false` (and `create_bastion = false` unless you add public subnets manually elsewhere) |
+| 5 | Leave `vpc_cidr` unset or ignore it — the module reads CIDR from the existing VPC for outputs and EFS rules |
+| 6 | Run `terraform plan` and confirm only new subnets/SG/resources are created, not a new VPC |
+
+### Behaviour summary
+
+| Topic | New VPC (`create_vpc = true`) | Existing VPC (`create_vpc = false`) |
+|---|---|---|
+| VPC resource | Created with `vpc_cidr` | Looked up via `data.aws_vpc`; not modified |
+| `vpc_id` / `vpc_cidr` outputs | From created VPC | From existing VPC |
+| Subnets, NAT, IGW, SG | Created | Created (same logic) |
+| Auto subnet CIDR defaults | Derived from `vpc_cidr` variable | Derived from existing VPC CIDR — **may overlap** existing subnets |
+| Internet Gateway | Created when `create_public_subnet = true` | Same — **fails** if VPC already has an IGW |
+| Bastion, EFS, S3, IAM, DNS, JSON | Same | Same |
+| Downstream installers | Same outputs / JSON file | Same outputs / JSON file |
+
+### Common failure modes
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `InvalidSubnet.Range` or CIDR overlap | Auto or manual subnet CIDR conflicts with existing subnets | Set explicit `private_subnets` / `public_subnets` in free space |
+| `Network vpc-xxx already has an internet gateway` | `create_public_subnet = true` on a VPC with an IGW | Set `create_public_subnet = false` |
+| Private Route 53 zone not resolving | VPC DNS support/hostnames disabled | Enable in AWS VPC settings before apply |
+| `existing_vpc_id must be set when create_vpc is false` | Missing VPC ID | Set `existing_vpc_id = "vpc-..."` |
+
+---
+
+## Variable Dependencies and Conditional Logic
+
+Rules enforced by Terraform validation, lifecycle preconditions, or resource `count` logic. If a combination is invalid, `terraform plan` fails with an explicit error rather than silently skipping resources.
+
+### VPC
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_vpc = false` | `existing_vpc_id` **required** | Variable validation |
+| `create_vpc = true` | `existing_vpc_id` must be **empty** | Variable validation |
+| `create_vpc = false` | `vpc_cidr` and `vpc_name` **ignored**; CIDR read from existing VPC | Logic |
+| `create_vpc = false` | **Recommend** explicit `private_subnets` / `public_subnets` CIDRs | Operational (overlap risk) |
+
+### Networking
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_public_subnet = true` | Creates IGW, public subnets, EIPs, NAT Gateways, public route tables | Resource count |
+| `create_public_subnet = false` | No IGW, NAT, or public subnets; private subnets only | Resource count |
+| `create_public_subnet = false` | Private route tables have **no** default `0.0.0.0/0` route (VPN/DirectConnect routing assumed) | Logic |
+| Private subnets | **Always created** (regardless of `create_vpc` or `create_public_subnet`) | Resource for_each |
+
+### Bastion
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_bastion = true` | `create_public_subnet = true` **required** | Variable validation |
+| `bastion_ssm_only = true` | `bastion_enable_ssm = true` **required** | Variable validation |
+| `bastion_ssm_only = true` | `create_bastion = true` **required** | Variable validation |
+| `bastion_ssm_only = true` | No SSH key pair, no SSH/HTTPS SG ingress rules | Logic |
+| `bastion_enable_ssm = true` | SSM instance profile attached; `bastion_ssm_connect_command` output populated | Logic |
+| `bastion_include_current_ip = true` + non-empty `bastion_ssh_allowed_cidrs` + not `bastion_ssm_only` | Operator public IP added to bastion SG (live lookup or `bastion_operator_public_ip`) | Logic |
+| `bastion_operator_public_ip` set | Skips live IP lookup script | Logic |
+| `bastion_ssh_allowed_cidrs = []` | SSH and HTTPS open to `0.0.0.0/0` (when not `bastion_ssm_only`) | Logic |
+
+### S3
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_s3_bucket = true` | `s3_bucket_name` **must be non-empty** | Variable validation |
+| `create_s3_bucket = true` + `s3_bucket_name != ""` | Bucket created as `ccf-<prefix>-<s3_bucket_name>` | Resource count |
+| `s3_bucket_advanced_features = true` | `create_s3_bucket = true` and `s3_bucket_name` **required** | Variable validation |
+
+### IAM
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_iam_user = true` | IAM user + local `<prefix>-iam-credentials.csv` created | Resource count |
+| `create_iam_policies = true` | `create_iam_user = true` **required** | Variable validation |
+| `create_iam_policies = true` | Four scoped policies created | Resource count |
+| `create_iam_user = true` + `create_iam_policies = true` | Policies **attached** to user | Resource count |
+| `create_public_hosted_zone = false` | Route 53 IAM policy uses `existing_public_hosted_zone_id` | Logic |
+| `create_private_hosted_zone = false` | Route 53 IAM policy uses `existing_private_hosted_zone_id` | Logic |
+
+### Route 53 and ACM
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_public_hosted_zone = true` | Child public zone `<prefix>.<parent>` created; `existing_public_hosted_zone_id` ignored | Logic |
+| `create_private_hosted_zone = true` | Private zone associated with VPC; `existing_private_hosted_zone_id` ignored | Logic |
+| `create_parent_ns_delegation = true` | `create_public_hosted_zone = true` **required** | Variable validation |
+| `create_parent_ns_delegation = true` | NS records created in parent zone (same account or via `parent_hosted_zone_role_arn`) | Resource count |
+| `parent_hosted_zone_role_arn` set | `create_public_hosted_zone = true` and `create_parent_ns_delegation = true` **required** | Variable validation |
+| `create_parent_ns_delegation = false` | Child zone created; use `route53_public_zone_name_servers` for manual delegation | Logic |
+| `parent_hosted_zone_role_arn` set + `create_parent_ns_delegation = true` | Assumes role in parent account for zone lookup and NS records | Provider alias |
+| `create_acm_certificate = true` | `create_public_hosted_zone = true` **required** | Variable validation |
+
+### EFS and JSON export
+
+| When | Then | Enforced by |
+|---|---|---|
+| `create_efs = true` | EFS + mount targets in **every** private subnet created by this module | Resource for_each |
+| `write_csk_prereqs_json = true` | Writes `<prefix>-csk-prereqs.json` locally; `csk_prereqs_json_file` output set | Resource count |
+| `write_csk_prereqs_json = false` | No JSON file; `csk_prereqs_json_file` output empty | Logic |
+
+### Output availability
+
+| Output | Populated when |
+|---|---|
+| `vpc_id`, `vpc_cidr`, `private_subnets` | Always |
+| `public_subnets` | Public subnets exist (`create_public_subnet = true`) |
+| `bastion_*` outputs | `create_bastion = true` (SSH outputs empty when `bastion_ssm_only = true`) |
+| `bastion_ssm_connect_command` | `create_bastion = true` and `bastion_enable_ssm = true` |
+| `efs_id` | `create_efs = true` |
+| `s3_bucket_*` | `create_s3_bucket = true` and `s3_bucket_name != ""` |
+| `iam_user_name` | `create_iam_user = true` |
+| `iam_policy_names` | `create_iam_policies = true` |
+| `route53_*` | Respective `create_*_hosted_zone = true` |
+| `acm_certificate_arn` | `create_acm_certificate = true` and `create_public_hosted_zone = true` |
+| `csk_prereqs_json_file` | `write_csk_prereqs_json = true` |
+
+> The structured `csk_prereqs` object is written to the local JSON file only — it is **not** exported as a Terraform output (to keep apply logs readable).
+
+### Quick dependency reference
+
+```
+create_vpc=false          → existing_vpc_id required
+create_bastion=true       → create_public_subnet=true
+bastion_ssm_only=true     → bastion_enable_ssm=true
+create_acm_certificate=true → create_public_hosted_zone=true
+create_s3_bucket=true     → s3_bucket_name must be non-empty for bucket to exist
+s3_bucket_advanced_features=true → create_s3_bucket=true + s3_bucket_name set
+create_iam_policies=true  → create_iam_user=true (required)
+create_parent_ns_delegation=true → create_public_hosted_zone=true (required)
+parent_hosted_zone_role_arn set → create_public_hosted_zone=true + create_parent_ns_delegation=true
+```
+
+---
+
 ## Prerequisites
 
 | Requirement | Details |
@@ -289,6 +473,8 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 
 ## Input Variables
 
+See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-conditional-logic) for required combinations (e.g. `create_bastion = true` requires `create_public_subnet = true`).
+
 ### Required
 
 | Variable | Type | Description |
@@ -307,8 +493,10 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `vpc_cidr` | `string` | `10.0.0.0/16` | VPC CIDR block |
-| `vpc_name` | `string` | `<prefix>-csk-vpc` | VPC name override |
+| `create_vpc` | `bool` | `true` | Create a new VPC; set `false` to deploy into `existing_vpc_id` |
+| `existing_vpc_id` | `string` | `""` | **Required when `create_vpc = false`**. Must be empty when `create_vpc = true` |
+| `vpc_cidr` | `string` | `10.0.0.0/16` | CIDR for a new VPC only; ignored when `create_vpc = false` |
+| `vpc_name` | `string` | `<prefix>-csk-vpc` | VPC name when `create_vpc = true` only |
 
 ### Private networking
 
@@ -333,7 +521,7 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `create_bastion` | `bool` | `false` | Launch a bastion EC2 instance in the first public subnet |
+| `create_bastion` | `bool` | `false` | Launch bastion in first public subnet. **Requires `create_public_subnet = true`** |
 | `bastion_instance_type` | `string` | `t3.medium` | EC2 instance type |
 | `bastion_image_name` | `string` | Ubuntu 24.04 Noble AMI pattern | AMI name filter (wildcards supported) |
 | `bastion_image_owner` | `string` | `099720109477` | AMI owner account (Canonical) |
@@ -342,7 +530,7 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 | `bastion_include_current_ip` | `bool` | `true` | Auto-add the public IP of the machine running Terraform to SSH/HTTPS allowed CIDRs |
 | `bastion_operator_public_ip` | `string` | `""` | Set manually to skip live IP lookup when corporate network blocks lookup endpoints |
 | `bastion_enable_ssm` | `bool` | `true` | Attach SSM instance profile for Session Manager access |
-| `bastion_ssm_only` | `bool` | `false` | Skip SSH key/rules; use SSM only (requires `bastion_enable_ssm = true`) |
+| `bastion_ssm_only` | `bool` | `false` | SSM-only access; **requires `bastion_enable_ssm = true`**. Skips SSH key and ingress rules |
 | `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
 | `bastion_imds_hop_limit` | `number` | `1` | Metadata hop limit when IMDSv2 is enabled; use `2` if containers need instance-role credentials |
 
@@ -357,8 +545,8 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `create_s3_bucket` | `bool` | `false` | Create an S3 bucket for cluster/CCF backups |
-| `s3_bucket_name` | `string` | `""` | Bucket suffix; final name is `ccf-<prefix>-<name>` |
-| `s3_bucket_advanced_features` | `bool` | `false` | Enable versioning, SSE-S3, public access block, and 90-day noncurrent version expiration |
+| `s3_bucket_name` | `string` | `""` | Bucket suffix; **must be non-empty** for bucket creation. Final name: `ccf-<prefix>-<name>` |
+| `s3_bucket_advanced_features` | `bool` | `false` | Hardening features; only applies when `create_s3_bucket = true` and `s3_bucket_name` is set |
 
 ### IAM *(optional)*
 
@@ -380,9 +568,9 @@ Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-ins
 |---|---|---|---|
 | `parent_hosted_zone` | `string` | `clouderapartners.click` | Parent domain used to form `<prefix>.<parent_hosted_zone>` |
 | `create_public_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` public zone |
-| `create_parent_ns_delegation` | `bool` | `true` | Auto-create NS records in the parent zone |
-| `parent_hosted_zone_role_arn` | `string` | `""` | IAM role ARN to assume in the parent zone account for cross-account NS delegation; leave empty for same-account delegation |
-| `create_acm_certificate` | `bool` | `false` | Request ACM cert for `*.<prefix>.<parent>` with DNS validation in the public zone |
+| `create_parent_ns_delegation` | `bool` | `true` | Auto-create NS records; **requires `create_public_hosted_zone = true`** |
+| `parent_hosted_zone_role_arn` | `string` | `""` | Cross-account role for NS delegation when parent zone is in another account |
+| `create_acm_certificate` | `bool` | `false` | Wildcard ACM cert; **requires `create_public_hosted_zone = true`** |
 | `create_private_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` private zone associated with the VPC |
 | `existing_public_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_public_hosted_zone = false` |
 | `existing_private_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_private_hosted_zone = false` |
@@ -738,6 +926,25 @@ create_private_hosted_zone   = true
 ```
 
 Private-only deployment (VPN/DirectConnect):
+
+```hcl
+prefix     = "csk01"
+aws_region = "us-east-1"
+
+create_vpc        = false
+existing_vpc_id   = "vpc-0123456789abcdef0"
+vpc_cidr          = "10.10.0.0/16"   # ignored; subnets below must fit the existing VPC
+
+create_public_subnet = false
+create_bastion       = false
+
+private_subnets = [
+  { name = "csk01-csk-private-01", cidr = "10.10.1.0/24", az = "us-east-1a", tags = {} },
+  { name = "csk01-csk-private-02", cidr = "10.10.2.0/24", az = "us-east-1b", tags = {} },
+]
+```
+
+Private-only deployment (new VPC):
 
 ```hcl
 prefix     = "csk01"

@@ -58,7 +58,7 @@ resource "aws_route53_zone" "private" {
   name = "${var.prefix}.${var.parent_hosted_zone}"
 
   vpc {
-    vpc_id = aws_vpc.csk.id
+    vpc_id = local.vpc_id
   }
 
   tags = merge(local.common_tags, {

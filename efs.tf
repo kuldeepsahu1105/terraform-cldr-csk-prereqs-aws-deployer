@@ -5,7 +5,7 @@ resource "aws_security_group" "efs" {
 
   name        = "${var.prefix}-ccf-awc-efs-sg"
   description = "EFS NFS access [${var.prefix}]"
-  vpc_id      = aws_vpc.csk.id
+  vpc_id      = local.vpc_id
 
   tags = merge(local.common_tags, {
     Name = "${var.prefix}-ccf-awc-efs-sg"
@@ -20,7 +20,7 @@ resource "aws_vpc_security_group_ingress_rule" "efs_vpc" {
   ip_protocol       = "tcp"
   from_port         = 2049
   to_port           = 2049
-  cidr_ipv4         = var.vpc_cidr
+  cidr_ipv4         = local.vpc_cidr
 }
 
 resource "aws_vpc_security_group_ingress_rule" "efs_10" {
