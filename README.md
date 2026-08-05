@@ -4,6 +4,8 @@
 
 This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking and supporting infrastructure, then exports everything downstream installers (`csk-cluster-manager`, `ccf-install`) consume — as Terraform outputs and a local `<prefix>-csk-prereqs.json` bundle.
 
+> **Need the full deep-dive?** The complete pre-restructure documentation (all tables, dependency rules, and extended sections) lives in [docs/README-full-reference.md](docs/README-full-reference.md).
+
 ---
 
 ## Start here
@@ -17,6 +19,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Connect to the bastion | [Bastion host](#bastion-host) |
 | Full variable reference | [Input variables](#input-variables) |
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
+| Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
 
 ---
 
