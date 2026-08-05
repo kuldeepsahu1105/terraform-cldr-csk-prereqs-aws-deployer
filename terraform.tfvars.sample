@@ -101,7 +101,7 @@ write_csk_prereqs_json = true        # Writes <prefix>-csk-prereqs.json locally 
 
 create_s3_bucket            = true
 s3_bucket_name              = "ccf-artifacts"   # Final bucket name: ccf-<prefix>-<name>
-s3_bucket_advanced_features = true              # Versioning, SSE, public access block, lifecycle
+s3_bucket_advanced_features = false              # Versioning, SSE, public access block, lifecycle
 
 create_iam_user     = true
 create_iam_policies = true
@@ -115,13 +115,14 @@ create_efs = true
 
 # ------- Hosted Zone (optional) -------
 parent_hosted_zone = "clouderapartners.click"
-create_public_hosted_zone = false
+create_public_hosted_zone = true
 create_parent_ns_delegation = true    # set false when parent zone is in a different AWS account
 # parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
 create_acm_certificate      = false   # Requires create_public_hosted_zone = true
-create_private_hosted_zone  = false
+create_private_hosted_zone  = true
 
-# Used in the Route53 IAM policy when create_*_hosted_zone is false.
-# Replace with your existing zone IDs, or update the policy manually in the AWS console later.
-existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
-existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"
+# When create_public_hosted_zone = false and/or create_private_hosted_zone = false,
+# uncomment the lines below, set your real hosted zone IDs, and re-apply so the
+# Route 53 IAM policy references your existing zones (defaults are placeholders).
+# existing_public_hosted_zone_id = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
+# existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"
