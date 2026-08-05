@@ -1148,7 +1148,7 @@ Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not invok
 | `ccf_dns_pub.sh` | Public Route 53 A records and bastion Caddy config for CCF services |
 | `ccf_dns_prv.sh` | Private Route 53 records for CCF internal services |
 | `awc_dns_caddy.sh` | AWC DNS and Caddy configuration on the bastion |
-| `awc_ds_record_creation.sh` | AWC delegation signer (DS) record creation |
+| `awc_ds_record_creation.sh` | AWC data services (DS) DNS record and Caddyfile creation |
 
 Prefer this module's Terraform variables (`create_public_hosted_zone`, `create_private_hosted_zone`, etc.) for new CSK/CCF prerequisite deployments.
 
