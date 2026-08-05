@@ -24,6 +24,7 @@ Terraform root module that provisions the AWS VPC and supporting infrastructure 
 - [CSK Prerequisites JSON](#csk-prerequisites-json)
 - [Cost Estimate Report](#cost-estimate-report)
 - [Developer Tooling](#developer-tooling)
+- [Optional Helper Scripts](#optional-helper-scripts-scripts)
 - [Provider Requirements](#provider-requirements)
 - [Authors](#authors)
 - [License](#license)
@@ -56,8 +57,10 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
 | `create_parent_ns_delegation = true` | NS records in parent zone (same account, or cross-account via `parent_hosted_zone_role_arn`) |
 | `create_acm_certificate = true` | ACM wildcard certificate for `*.<prefix>.<parent>` with DNS validation |
+| `create_vpc = false` | Deploy into `existing_vpc_id` instead of creating a new VPC |
 | `write_csk_prereqs_json = true` | Local `<prefix>-csk-prereqs.json` bundle for downstream installers |
 | `write_cost_report = true` | Local `<prefix>-cost-report.txt` with estimated hourly/daily/weekly/monthly costs |
+| `cost_use_dynamic_pricing = true` | Query AWS Price List API for rates in `var.aws_region` (requires aws CLI + jq) |
 
 > **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Podman, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, jq, yq, kind, clusterctl, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check. Access via SSH (optional) or **AWS Systems Manager Session Manager** (default profile attached).
 
@@ -75,8 +78,10 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation (same or cross-account), private VPC-associated zone |
 | **ACM certificate** | `acm.tf` | Optional wildcard ACM cert with Route 53 DNS validation |
 | **Prerequisites JSON** | `prereqs_json.tf` | Local `<prefix>-csk-prereqs.json` for downstream CSK/CCF installers |
+| **Cost estimate report** | `cost_report.tf` | Local `<prefix>-cost-report.txt` with regional on-demand cost estimates |
 | **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh.tftpl` | Templated cloud-init script; tool versions pinned in `bastion.tf` |
 | **Operator IP lookup** | `files/lookup-operator-public-ip.sh` | Fallback public-IP discovery for bastion SSH/HTTPS security group rules |
+| **Regional pricing lookup** | `files/lookup-region-pricing.sh` | AWS Price List API queries for the cost report |
 
 ---
 
@@ -107,6 +112,12 @@ terraform-cldr-csk-prereqs-deployer/
     ├── bastion-csk-installer-prereqs.sh.tftpl   # Bastion cloud-init bootstrap (templated)
     ├── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
     └── lookup-region-pricing.sh                 # Regional AWS Price List API lookup for cost report
+└── scripts/                         # Optional manual DNS/Route53 helpers (not run by Terraform)
+    ├── hosted_zone_creation.sh
+    ├── ccf_dns_pub.sh
+    ├── ccf_dns_prv.sh
+    ├── awc_dns_caddy.sh
+    └── awc_ds_record_creation.sh
 ```
 
 Sensitive artifacts written locally (excluded by `.gitignore`):
@@ -139,9 +150,10 @@ flowchart TB
         R53_TF["hosted_zone.tf<br/>public zone · private zone · NS delegation"]
         ACM_TF["acm.tf<br/>wildcard ACM cert · DNS validation"]
         JSON_TF["prereqs_json.tf<br/>local csk-prereqs.json export"]
+        COST_TF["cost_report.tf<br/>local cost-report.txt · regional pricing"]
     end
 
-    subgraph VPC["AWS VPC (var.vpc_cidr)"]
+    subgraph VPC["AWS VPC (new or existing_vpc_id)"]
         direction TB
 
         subgraph PublicTier["Public tier — optional<br/>(create_public_subnet = true)"]
@@ -301,7 +313,7 @@ create_efs     = true
 
 ## Variable Dependencies and Conditional Logic
 
-Rules enforced by Terraform validation, lifecycle preconditions, or resource `count` logic. If a combination is invalid, `terraform plan` fails with an explicit error rather than silently skipping resources.
+Rules enforced by **variable validation**, resource `count`/`for_each` logic, or optional data lookups. Invalid combinations fail at `terraform plan` with an explicit error.
 
 ### VPC
 
@@ -366,13 +378,17 @@ Rules enforced by Terraform validation, lifecycle preconditions, or resource `co
 | `parent_hosted_zone_role_arn` set + `create_parent_ns_delegation = true` | Assumes role in parent account for zone lookup and NS records | Provider alias |
 | `create_acm_certificate = true` | `create_public_hosted_zone = true` **required** | Variable validation |
 
-### EFS and JSON export
+### EFS, JSON export, and cost report
 
 | When | Then | Enforced by |
 |---|---|---|
 | `create_efs = true` | EFS + mount targets in **every** private subnet created by this module | Resource for_each |
 | `write_csk_prereqs_json = true` | Writes `<prefix>-csk-prereqs.json` locally; `csk_prereqs_json_file` output set | Resource count |
 | `write_csk_prereqs_json = false` | No JSON file; `csk_prereqs_json_file` output empty | Logic |
+| `write_cost_report = true` | Writes `<prefix>-cost-report.txt` locally; `cost_report_file` output set | Resource count |
+| `cost_use_dynamic_pricing = true` | Calls `files/lookup-region-pricing.sh` for `var.aws_region` at plan/apply | External data source |
+| `cost_use_dynamic_pricing = true` | **Requires** AWS CLI + jq; uses `pricing:GetProducts` | Operational |
+| `cost_use_dynamic_pricing = false` | Uses static us-east-1 fallback rates (no Pricing API call) | Logic |
 
 ### Output availability
 
@@ -389,6 +405,7 @@ Rules enforced by Terraform validation, lifecycle preconditions, or resource `co
 | `route53_*` | Respective `create_*_hosted_zone = true` |
 | `acm_certificate_arn` | `create_acm_certificate = true` and `create_public_hosted_zone = true` |
 | `csk_prereqs_json_file` | `write_csk_prereqs_json = true` |
+| `cost_report_file` | `write_cost_report = true` |
 
 > The structured `csk_prereqs` object is written to the local JSON file only — it is **not** exported as a Terraform output (to keep apply logs readable).
 
@@ -404,6 +421,8 @@ s3_bucket_advanced_features=true → create_s3_bucket=true + s3_bucket_name set
 create_iam_policies=true  → create_iam_user=true (required)
 create_parent_ns_delegation=true → create_public_hosted_zone=true (required)
 parent_hosted_zone_role_arn set → create_public_hosted_zone=true + create_parent_ns_delegation=true
+write_cost_report=true      → cost_report_file output + local txt file
+cost_use_dynamic_pricing=true → aws CLI + jq required at plan/apply
 ```
 
 ---
@@ -414,6 +433,8 @@ parent_hosted_zone_role_arn set → create_public_hosted_zone=true + create_pare
 |---|---|
 | **IaC runtime** | Terraform `>= 1.3` or OpenTofu `>= 1.6` |
 | **AWS credentials** | Environment variables, IAM role, or SSO profile with permissions to create VPC, EC2, EFS, S3, IAM, and Route 53 resources |
+| **AWS CLI + jq** | Required when `cost_use_dynamic_pricing = true` (default) or `bastion_include_current_ip = true` with non-empty `bastion_ssh_allowed_cidrs` — used for regional pricing lookup and operator public IP discovery |
+| **Pricing API access** | `pricing:GetProducts` (often included in read-only AWS access) when dynamic cost reporting is enabled |
 | **Parent hosted zone** | Required only when `create_public_hosted_zone = true` and `create_parent_ns_delegation = true`. Same-account delegation uses credentials in the deployment account. For a parent zone in another account, set `create_parent_ns_delegation = false` and delegate manually using `route53_public_zone_name_servers`, **or** set `parent_hosted_zone_role_arn` to assume a role in the parent account for automatic NS record creation |
 | **Downstream installers** | `csk-cluster-manager` and/or `ccf-install` for the next deployment phase |
 
@@ -471,7 +492,9 @@ terraform output route53_public_zone                # when create_public_hosted_
 terraform output route53_private_zone               # when create_private_hosted_zone = true
 ```
 
-When `write_csk_prereqs_json = true` (default), a local `<prefix>-csk-prereqs.json` file is also written with the full structured bundle — see [CSK Prerequisites JSON](#csk-prerequisites-json).
+When `write_csk_prereqs_json = true` (default), a local `<prefix>-csk-prereqs.json` file is also written — see [CSK Prerequisites JSON](#csk-prerequisites-json).
+
+When `write_cost_report = true` (default), a local `<prefix>-cost-report.txt` file is also written — see [Cost Estimate Report](#cost-estimate-report).
 
 Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-install` as required by those tools.
 
@@ -540,7 +563,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
 | `bastion_imds_hop_limit` | `number` | `1` | Metadata hop limit when IMDSv2 is enabled; use `2` if containers need instance-role credentials |
 
-### CSK prerequisites export
+### Local export files
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
@@ -550,7 +573,8 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `cost_assumed_nat_data_gb_month` | `number` | `100` | Assumed NAT data processing GB/month per gateway (cost report) |
 | `cost_assumed_efs_storage_gb` | `number` | `50` | Assumed EFS Standard storage GB (cost report) |
 | `cost_assumed_s3_storage_gb` | `number` | `100` | Assumed S3 Standard storage GB (cost report) |
-| `cost_bastion_hourly_usd` | `number` | `0.0416` | Fallback bastion $/hour when instance type is not in the static map (static mode only) |
+| `cost_bastion_hourly_usd` | `number` | `0.0416` | Fallback bastion $/hour when dynamic pricing is off or API lookup fails |
+| `cost_pricing_region` | `string` | `us-east-1` | Label used only for static-fallback pricing mode |
 
 ### S3 bucket *(optional)*
 
@@ -593,8 +617,8 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 
 | Output | Condition | Description |
 |---|---|---|
-| `vpc_id` | always | VPC ID |
-| `vpc_cidr` | always | VPC CIDR block |
+| `vpc_id` | always | VPC ID (created or existing) |
+| `vpc_cidr` | always | VPC CIDR block (from created VPC or existing VPC lookup) |
 | `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets |
 | `private_subnets` | always | List of `{ id, name }` for private subnets |
 | `bastion_ip` | `create_bastion = true` | Public or private IP of the bastion |
@@ -646,6 +670,7 @@ bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
 bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
 bastion_ssm_connect_command = "aws ssm start-session --target i-0123456789abcdef0 --region us-east-1"
 csk_prereqs_json_file = "./phnxai-csk-prereqs.json"
+cost_report_file = "./phnxai-cost-report.txt"
 
 efs_id = "fs-08d0078da18b6d50a"
 
@@ -905,6 +930,7 @@ tags = {
 }
 
 vpc_cidr = "10.0.0.0/16"
+create_vpc = true
 
 create_public_subnet = true
 
@@ -920,22 +946,25 @@ bastion_enable_ssm           = true
 # bastion_operator_public_ip = "203.0.113.10"   # skip live IP lookup when blocked
 
 create_s3_bucket              = true
-s3_bucket_name                = "cluster-backup"
-s3_bucket_advanced_features   = true
+s3_bucket_name                = "ccf-artifacts"
+s3_bucket_advanced_features   = false
 
 create_iam_user     = true
 create_iam_policies = true
 
 create_efs = true
 
-write_csk_prereqs_json = true
+write_csk_prereqs_json   = true
+write_cost_report        = true
+cost_use_dynamic_pricing = true
 
 parent_hosted_zone           = "clouderapartners.click"
 create_public_hosted_zone    = true
 create_parent_ns_delegation  = true    # set false if parent zone is in another AWS account
 # parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
-create_acm_certificate       = true    # requires create_public_hosted_zone = true
+create_acm_certificate       = false   # set true for wildcard ACM cert + DNS validation
 create_private_hosted_zone   = true
+# When create_*_hosted_zone = false, uncomment and set existing_*_hosted_zone_id in tfvars
 ```
 
 Private-only deployment (VPN/DirectConnect):
@@ -1029,6 +1058,15 @@ Pricing uses **AWS Price List API** rates for `var.aws_region` when `cost_use_dy
 
 Adjust storage/data assumptions via `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, and `cost_assumed_s3_storage_gb`. This is an estimate only — use **AWS Cost Explorer** for actual billed amounts.
 
+Example report header:
+
+```text
+Region       : us-east-1
+Price source : aws-pricing-api
+Price region : US East (N. Virginia)
+Dynamic API  : true
+```
+
 Example:
 
 ```bash
@@ -1078,6 +1116,22 @@ terraform init -migrate-state
 ```
 
 Uses S3 native locking (`use_lockfile = true`; requires Terraform `>= 1.10`).
+
+---
+
+## Optional helper scripts (`scripts/`)
+
+Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not invoked by this module). Edit the config block at the top of each script before use.
+
+| Script | Purpose |
+|---|---|
+| `hosted_zone_creation.sh` | Create public/private hosted zones and parent NS delegation |
+| `ccf_dns_pub.sh` | Public Route 53 A records and bastion Caddy config for CCF services |
+| `ccf_dns_prv.sh` | Private Route 53 records for CCF internal services |
+| `awc_dns_caddy.sh` | AWC DNS and Caddy configuration on the bastion |
+| `awc_ds_record_creation.sh` | AWC delegation signer (DS) record creation |
+
+Prefer this module's Terraform variables (`create_public_hosted_zone`, `create_private_hosted_zone`, etc.) for new CSK/CCF prerequisite deployments.
 
 ---
 
