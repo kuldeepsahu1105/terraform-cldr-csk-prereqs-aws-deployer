@@ -121,14 +121,14 @@ locals {
       detail    = "${var.cost_assumed_efs_storage_gb} GB/mo assumed (Standard, ${length(local.private_subnets)} mount target(s))"
       basis     = "monthly"
       hourly    = 0
-      monthly   = var.cost_assumed_efs_storage_gb * local.cost_pricing.efs_standard_per_gb_month_usd
+      monthly   = var.cost_assumed_efs_storage_gb * local.cost_pricing.efs_standard_per_gb_month
     }] : [],
     var.create_s3_bucket && local.s3_bucket_full_name != "" ? [{
       component = "S3 storage"
       detail    = "Bucket ${local.s3_bucket_full_name}; ${var.cost_assumed_s3_storage_gb} GB/mo assumed (Standard)"
       basis     = "monthly"
       hourly    = 0
-      monthly   = var.cost_assumed_s3_storage_gb * local.cost_pricing.s3_standard_per_gb_month_usd
+      monthly   = var.cost_assumed_s3_storage_gb * local.cost_pricing.s3_standard_per_gb_month
     }] : [],
     var.create_public_hosted_zone ? [{
       component = "Route 53 public hosted zone"
