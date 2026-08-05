@@ -615,84 +615,105 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 
 ## Outputs
 
-| Output | Condition | Description |
+All outputs are always defined. When a feature is disabled, string outputs are `""`, lists/maps are empty, and Route 53 zone outputs are `null`.
+
+| Output | Populated when | Description |
 |---|---|---|
 | `vpc_id` | always | VPC ID (created or existing) |
-| `vpc_cidr` | always | VPC CIDR block (from created VPC or existing VPC lookup) |
-| `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets |
+| `vpc_cidr` | always | VPC CIDR block |
 | `private_subnets` | always | List of `{ id, name }` for private subnets |
-| `bastion_ip` | `create_bastion = true` | Public or private IP of the bastion |
+| `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets; empty when no public tier |
+| `bastion_ip` | `create_bastion = true` | Bastion public IP (or private IP if no public IP) |
 | `bastion_instance_id` | `create_bastion = true` | Bastion EC2 instance ID |
-| `bastion_ssm_connect_command` | `create_bastion = true` and `bastion_enable_ssm = true` | Ready-to-run SSM Session Manager command |
 | `bastion_keypair_name` | `create_bastion = true` and not `bastion_ssm_only` | EC2 key pair name |
-| `bastion_ssh_key_file` | `create_bastion = true` and not `bastion_ssm_only` | Path to the SSH private key file |
+| `bastion_ssh_key_file` | `create_bastion = true`, not `bastion_ssm_only`, auto-generated key | Path to the SSH private key PEM file |
 | `bastion_ssh_login_command` | `create_bastion = true` and not `bastion_ssm_only` | Ready-to-run SSH command |
-| `bastion_allowed_cidrs` | `create_bastion = true` and not `bastion_ssm_only` | Effective SSH/HTTPS allowed CIDRs (includes auto-detected operator IP) |
+| `bastion_ssm_connect_command` | `create_bastion = true` and `bastion_enable_ssm = true` | Ready-to-run SSM Session Manager command |
+| `bastion_allowed_cidrs` | `create_bastion = true` and not `bastion_ssm_only` | Effective SSH/HTTPS allowed CIDRs (includes operator IP when enabled) |
 | `efs_id` | `create_efs = true` | EFS file system ID |
-| `s3_bucket_name` | `create_s3_bucket = true` | S3 bucket name |
-| `s3_bucket_arn` | `create_s3_bucket = true` | S3 bucket ARN |
-| `iam_user_name` | `create_iam_user = true` | Restricted IAM user name |
+| `s3_bucket_name` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket name (`ccf-<prefix>-<name>`) |
+| `s3_bucket_arn` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket ARN |
+| `iam_user_name` | `create_iam_user = true` | Restricted IAM user name (`<prefix>-csk-ccf-awc-restricted`) |
 | `iam_policy_names` | `create_iam_policies = true` | Map of EC2, IAM, Route 53, and S3 policy names |
-| `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone |
-| `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation |
-| `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone |
+| `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone; `null` when disabled |
+| `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation; empty list when disabled |
+| `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone; `null` when disabled |
+| `acm_certificate_arn` | `create_acm_certificate = true` and `create_public_hosted_zone = true` | ACM certificate ARN; `""` when disabled |
 | `csk_prereqs_json_file` | `write_csk_prereqs_json = true` | Local path to `<prefix>-csk-prereqs.json` |
 | `cost_report_file` | `write_cost_report = true` | Local path to `<prefix>-cost-report.txt` |
-| `acm_certificate_arn` | `create_acm_certificate = true` | ACM certificate ARN for the deployment subdomain |
 
-> The structured `csk_prereqs` object is **not** printed in apply output (to keep logs readable). Use the local JSON file or individual outputs above.
+> The structured `csk_prereqs` object is **not** printed in apply output (to keep logs readable). Use `<prefix>-csk-prereqs.json` or the individual outputs above.
 
 ### Example output
+
+Typical full deployment (`prefix = "coepse"`, `aws_region = "us-west-1"`):
 
 ```bash
 Outputs:
 
-vpc_id = "vpc-0177f94dcc0cf042e"
-vpc_cidr = "10.0.0.0/16"
-
+acm_certificate_arn = ""
+bastion_allowed_cidrs = tolist([
+  "137.83.231.109/32",
+  "137.83.231.11/32",
+  "208.127.31.110/32",
+  "208.127.31.11/32",
+  "139.180.248.227/32",
+])
+bastion_instance_id = "i-0b1128eb7cd5842ab"
+bastion_ip = "13.56.14.229"
+bastion_keypair_name = "coepse-csk-bastion-keypair"
+bastion_ssh_key_file = "./coepse-bastion-ssh-key.pem"
+bastion_ssh_login_command = "ssh -i ./coepse-bastion-ssh-key.pem ubuntu@13.56.14.229"
+bastion_ssm_connect_command = "aws ssm start-session --target i-0b1128eb7cd5842ab --region us-west-1"
+cost_report_file = "./coepse-cost-report.txt"
+csk_prereqs_json_file = "./coepse-csk-prereqs.json"
+efs_id = "fs-01a5a75309c21bae9"
+iam_policy_names = tomap({
+  "ccf_restricted_ec2" = "ccf-restricted-coepse-ec2-policy"
+  "ccf_restricted_iam" = "ccf-restricted-coepse-iam-policy"
+  "ccf_restricted_route53" = "ccf-restricted-coepse-route53-policy"
+  "ccf_restricted_s3" = "ccf-restricted-coepse-s3-policy"
+})
+iam_user_name = "coepse-csk-ccf-awc-restricted"
 private_subnets = [
   {
-    "id" = "subnet-00e74f7392aab52a2"
-    "name" = "phnxai-csk-private-01"
+    "id" = "subnet-00fdeb2fa39d67b5d"
+    "name" = "coepse-csk-private-01"
   },
 ]
 public_subnets = [
   {
-    "id" = "subnet-00c50c604bebaf19d"
-    "name" = "phnxai-csk-public-01"
+    "id" = "subnet-069256225f07d2dd3"
+    "name" = "coepse-csk-public-01"
   },
 ]
-
-bastion_ip = "44.204.213.215"
-bastion_instance_id = "i-0123456789abcdef0"
-bastion_keypair_name = "phnxai-csk-bastion-keypair"
-bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
-bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
-bastion_ssm_connect_command = "aws ssm start-session --target i-0123456789abcdef0 --region us-east-1"
-csk_prereqs_json_file = "./phnxai-csk-prereqs.json"
-cost_report_file = "./phnxai-cost-report.txt"
-
-efs_id = "fs-08d0078da18b6d50a"
-
-iam_user_name = "phnxai-csk-ccf-awc-restricted"
-iam_policy_names = tomap({
-  "ccf_restricted_ec2" = "ccf-restricted-phnxai-ec2-policy"
-  "ccf_restricted_iam" = "ccf-restricted-phnxai-iam-policy"
-  "ccf_restricted_route53" = "ccf-restricted-phnxai-route53-policy"
-  "ccf_restricted_s3" = "ccf-restricted-phnxai-s3-policy"
-})
-
-s3_bucket_name = "ccf-phnxai-ccf-artifacts"
-s3_bucket_arn = "arn:aws:s3:::ccf-phnxai-ccf-artifacts"
-
 route53_private_zone = {
-  "id" = "Z0EXAMPLEPRIVATE1"
-  "name" = "phnxai.clouderapartners.click"
+  "id" = "Z0100493U3IZB3BRFFFB"
+  "name" = "coepse.clouderapartners.click"
 }
 route53_public_zone = {
-  "id" = "Z0EXAMPLEPUBLIC01"
-  "name" = "phnxai.clouderapartners.click"
+  "id" = "Z04907671U9I3LR5PYMG9"
+  "name" = "coepse.clouderapartners.click"
 }
+route53_public_zone_name_servers = tolist([
+  "ns-1209.awsdns-23.org",
+  "ns-1920.awsdns-48.co.uk",
+  "ns-452.awsdns-56.com",
+  "ns-812.awsdns-37.net",
+])
+s3_bucket_arn = "arn:aws:s3:::ccf-coepse-ccf-artifacts"
+s3_bucket_name = "ccf-coepse-ccf-artifacts"
+vpc_cidr = "10.0.0.0/16"
+vpc_id = "vpc-04f9de1ae848565a1"
+```
+
+Retrieve individual values after apply:
+
+```bash
+terraform output -raw vpc_id
+terraform output -raw bastion_ssm_connect_command
+terraform output -json private_subnets
+terraform output -raw cost_report_file
 ```
 
 ---
