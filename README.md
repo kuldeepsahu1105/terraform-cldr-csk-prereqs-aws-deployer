@@ -19,6 +19,8 @@ Terraform root module that provisions the AWS VPC and supporting infrastructure 
 - [IAM Resources](#iam-resources)
 - [Route 53 Hosted Zones](#route-53-hosted-zones)
 - [Example Configuration](#example-configuration)
+- [CSK Prerequisites JSON](#csk-prerequisites-json)
+- [Developer Tooling](#developer-tooling)
 - [Provider Requirements](#provider-requirements)
 - [Authors](#authors)
 - [License](#license)
@@ -44,13 +46,16 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `create_bastion = true` | Ubuntu 24.04 EC2 bastion, SSH key pair, bastion security group |
 | `create_efs = true` | Encrypted EFS file system, mount targets, NFS security group |
 | `create_s3_bucket = true` | S3 bucket for cluster/CCF artifacts and backups |
+| `s3_bucket_advanced_features = true` | S3 versioning, SSE-S3 encryption, public access block, noncurrent-version lifecycle |
 | `create_iam_user = true` | Scoped IAM user with locally exported access keys |
 | `create_iam_policies = true` | Four CCF/CSK IAM policies attached to the IAM user |
 | `create_public_hosted_zone = true` | Delegated public Route 53 hosted zone |
 | `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
-| `create_parent_ns_delegation = true` | NS records added to parent zone in same account |
+| `create_parent_ns_delegation = true` | NS records in parent zone (same account, or cross-account via `parent_hosted_zone_role_arn`) |
+| `create_acm_certificate = true` | ACM wildcard certificate for `*.<prefix>.<parent>` with DNS validation |
+| `write_csk_prereqs_json = true` | Local `<prefix>-csk-prereqs.json` bundle for downstream installers |
 
-> **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Podman, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check.
+> **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Podman, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, jq, yq, kind, clusterctl, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check. Access via SSH (optional) or **AWS Systems Manager Session Manager** (default profile attached).
 
 ---
 
@@ -59,11 +64,15 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | Component | File | Description |
 |---|---|---|
 | **VPC & core networking** | `main.tf` | VPC, public/private subnets, route tables, IGW, NAT Gateways, intra-cluster SG, optional S3 bucket |
-| **Bastion host** | `bastion.tf` | EC2 instance, TLS key generation, SSH security group, cloud-init readiness probe |
+| **S3 hardening** | `s3.tf` | Versioning, SSE-S3, public access block, lifecycle rules when `s3_bucket_advanced_features = true` |
+| **Bastion host** | `bastion.tf` | EC2 instance, TLS key generation, SSH/SSM access, operator IP lookup, cloud-init readiness probe |
 | **EFS storage** | `efs.tf` | Encrypted file system, NFS security group, mount targets in every private subnet |
 | **IAM user & policies** | `iam.tf` | Restricted IAM user, four scoped policies, local credentials CSV |
-| **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation, private VPC-associated zone |
-| **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh` | cloud-init script that installs CSK/CCF tooling on the bastion |
+| **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation (same or cross-account), private VPC-associated zone |
+| **ACM certificate** | `acm.tf` | Optional wildcard ACM cert with Route 53 DNS validation |
+| **Prerequisites JSON** | `prereqs_json.tf` | Local `<prefix>-csk-prereqs.json` for downstream CSK/CCF installers |
+| **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh.tftpl` | Templated cloud-init script; tool versions pinned in `bastion.tf` |
+| **Operator IP lookup** | `files/lookup-operator-public-ip.sh` | Fallback public-IP discovery for bastion SSH/HTTPS security group rules |
 
 ---
 
@@ -71,23 +80,34 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 
 ```
 terraform-cldr-csk-prereqs-deployer/
-├── main.tf                          # VPC, subnets, routing, NAT, intra-cluster SG, S3
-├── bastion.tf                       # Bastion EC2, key pair, SSH SG, cloud-init wait
+├── main.tf                          # VPC, subnets, routing, NAT, intra-cluster SG, S3 bucket
+├── s3.tf                            # Optional S3 bucket hardening (versioning, SSE, lifecycle)
+├── bastion.tf                       # Bastion EC2, key pair, SSH/SSM, operator IP lookup
 ├── efs.tf                           # EFS file system, mount targets, NFS SG
 ├── iam.tf                           # IAM user, policies, credentials CSV
-├── hosted_zone.tf                   # Route 53 public/private hosted zones
+├── hosted_zone.tf                   # Route 53 public/private hosted zones, NS delegation
+├── acm.tf                           # Optional ACM wildcard certificate + DNS validation
+├── prereqs_json.tf                  # Local CSK prerequisites JSON export
 ├── variables.tf                     # Input variable definitions
 ├── outputs.tf                       # Exported values for downstream installers
 ├── provider.tf                      # Terraform and provider version constraints
+├── backend.tf.example               # Optional S3 remote state backend template
 ├── terraform.tfvars.sample          # Annotated example variable values
+├── Makefile                         # init, fmt, validate, plan, apply, bastion helpers
+├── .terraform.lock.hcl              # Pinned provider versions (committed for reproducibility)
+├── .pre-commit-config.yaml          # fmt, validate, terraform-docs, shellcheck hooks
+├── .terraform-docs.yml              # terraform-docs configuration
+├── .github/workflows/terraform.yml  # CI: fmt, validate, shellcheck on push/PR
 └── files/
-    └── bastion-csk-installer-prereqs.sh   # Bastion cloud-init bootstrap script
+    ├── bastion-csk-installer-prereqs.sh.tftpl   # Bastion cloud-init bootstrap (templated)
+    └── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
 ```
 
 Sensitive artifacts written locally (excluded by `.gitignore`):
 
 - `<prefix>-bastion-ssh-key.pem` — auto-generated bastion private key
 - `<prefix>-iam-credentials.csv` — IAM user access key and secret
+- `<prefix>-csk-prereqs.json` — structured prerequisites bundle for downstream installers
 
 ---
 
@@ -105,10 +125,13 @@ flowchart TB
     subgraph TFModule["Terraform root module"]
         direction TB
         MAIN["main.tf<br/>VPC · subnets · routing · intra-cluster SG · S3"]
-        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH SG · cloud-init wait"]
+        S3_TF["s3.tf<br/>S3 hardening · versioning · lifecycle"]
+        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH/SSM · operator IP"]
         EFS_TF["efs.tf<br/>EFS · NFS SG · mount targets"]
         IAM_TF["iam.tf<br/>IAM user · 4 scoped policies · CSV export"]
         R53_TF["hosted_zone.tf<br/>public zone · private zone · NS delegation"]
+        ACM_TF["acm.tf<br/>wildcard ACM cert · DNS validation"]
+        JSON_TF["prereqs_json.tf<br/>local csk-prereqs.json export"]
     end
 
     subgraph VPC["AWS VPC (var.vpc_cidr)"]
@@ -136,6 +159,7 @@ flowchart TB
     end
 
     MAIN --> VPC
+    S3_TF -.-> S3
     BASTION_TF -.-> BASTION
     EFS_TF -.-> EFS
     IAM_TF -.-> S3
@@ -143,6 +167,7 @@ flowchart TB
     IAM_TF -.-> R53V
     R53_TF -.-> R53P
     R53_TF -.-> R53V
+    ACM_TF -.-> R53P
 
     Internet --> IGW
     IGW --> PUB
@@ -189,8 +214,8 @@ create_bastion       = true   # recommended for SSH access and installer tooling
 ```
 
 - Public subnets, Internet Gateway, and NAT Gateways provide outbound internet for private subnets.
-- Bastion host (optional but typical) gives operators SSH access and a pre-built installer workstation.
-- Restrict `bastion_ssh_allowed_cidrs` to trusted source addresses.
+- Bastion host (optional but typical) gives operators SSH and/or SSM access and a pre-built installer workstation.
+- Restrict `bastion_ssh_allowed_cidrs` to trusted source addresses, or use `bastion_ssm_only = true` for SSM-only access with no SSH ingress.
 
 ---
 
@@ -200,7 +225,7 @@ create_bastion       = true   # recommended for SSH access and installer tooling
 |---|---|
 | **IaC runtime** | Terraform `>= 1.3` or OpenTofu `>= 1.6` |
 | **AWS credentials** | Environment variables, IAM role, or SSO profile with permissions to create VPC, EC2, EFS, S3, IAM, and Route 53 resources |
-| **Parent hosted zone** | Required only when `create_public_hosted_zone = true` and `create_parent_ns_delegation = true`; the parent zone must exist in the **same AWS account** and be manageable by your credentials. For a parent zone in another account, set `create_parent_ns_delegation = false` and delegate manually using `route53_public_zone_name_servers` |
+| **Parent hosted zone** | Required only when `create_public_hosted_zone = true` and `create_parent_ns_delegation = true`. Same-account delegation uses credentials in the deployment account. For a parent zone in another account, set `create_parent_ns_delegation = false` and delegate manually using `route53_public_zone_name_servers`, **or** set `parent_hosted_zone_role_arn` to assume a role in the parent account for automatic NS record creation |
 | **Downstream installers** | `csk-cluster-manager` and/or `ccf-install` for the next deployment phase |
 
 ---
@@ -232,20 +257,33 @@ terraform plan
 terraform apply
 ```
 
+Or use the included Makefile:
+
+```bash
+make init
+make plan
+make apply
+```
+
 ### 4. Collect outputs for downstream installers
 
 ```bash
 terraform output vpc_id
 terraform output private_subnets
-terraform output bastion_ip                    # when create_bastion = true
-terraform output bastion_ssh_login_command     # ready-to-run SSH command
-terraform output efs_id                        # when create_efs = true
-terraform output s3_bucket_name                # when create_s3_bucket = true
-terraform output route53_public_zone           # when create_public_hosted_zone = true
-terraform output route53_private_zone          # when create_private_hosted_zone = true
+terraform output bastion_ip                         # when create_bastion = true
+terraform output bastion_ssh_login_command          # ready-to-run SSH command
+terraform output bastion_ssm_connect_command        # when bastion_enable_ssm = true
+terraform output csk_prereqs_json_file              # path to local JSON bundle (default on)
+terraform output efs_id                             # when create_efs = true
+terraform output s3_bucket_name                     # when create_s3_bucket = true
+terraform output acm_certificate_arn                # when create_acm_certificate = true
+terraform output route53_public_zone                # when create_public_hosted_zone = true
+terraform output route53_private_zone               # when create_private_hosted_zone = true
 ```
 
-Pass these values into `csk-cluster-manager` and `ccf-install` as required by those tools.
+When `write_csk_prereqs_json = true` (default), a local `<prefix>-csk-prereqs.json` file is also written with the full structured bundle — see [CSK Prerequisites JSON](#csk-prerequisites-json).
+
+Pass individual outputs or the JSON file into `csk-cluster-manager` and `ccf-install` as required by those tools.
 
 ---
 
@@ -308,12 +346,19 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
 | `bastion_imds_hop_limit` | `number` | `1` | Metadata hop limit when IMDSv2 is enabled; use `2` if containers need instance-role credentials |
 
+### CSK prerequisites export
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `write_csk_prereqs_json` | `bool` | `true` | Write local `<prefix>-csk-prereqs.json` with VPC, subnets, bastion, DNS, S3, and IAM values |
+
 ### S3 bucket *(optional)*
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `create_s3_bucket` | `bool` | `false` | Create an S3 bucket for cluster/CCF backups |
 | `s3_bucket_name` | `string` | `""` | Bucket suffix; final name is `ccf-<prefix>-<name>` |
+| `s3_bucket_advanced_features` | `bool` | `false` | Enable versioning, SSE-S3, public access block, and 90-day noncurrent version expiration |
 
 ### IAM *(optional)*
 
@@ -335,7 +380,9 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 |---|---|---|---|
 | `parent_hosted_zone` | `string` | `clouderapartners.click` | Parent domain used to form `<prefix>.<parent_hosted_zone>` |
 | `create_public_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` public zone |
-| `create_parent_ns_delegation` | `bool` | `true` | Auto-create NS records in the parent zone (same AWS account only) |
+| `create_parent_ns_delegation` | `bool` | `true` | Auto-create NS records in the parent zone |
+| `parent_hosted_zone_role_arn` | `string` | `""` | IAM role ARN to assume in the parent zone account for cross-account NS delegation; leave empty for same-account delegation |
+| `create_acm_certificate` | `bool` | `false` | Request ACM cert for `*.<prefix>.<parent>` with DNS validation in the public zone |
 | `create_private_hosted_zone` | `bool` | `true` | Create `<prefix>.<parent>` private zone associated with the VPC |
 | `existing_public_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_public_hosted_zone = false` |
 | `existing_private_hosted_zone_id` | `string` | placeholder | Used in Route 53 IAM policy when `create_private_hosted_zone = false` |
@@ -351,9 +398,12 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets |
 | `private_subnets` | always | List of `{ id, name }` for private subnets |
 | `bastion_ip` | `create_bastion = true` | Public or private IP of the bastion |
-| `bastion_keypair_name` | `create_bastion = true` | EC2 key pair name |
-| `bastion_ssh_key_file` | `create_bastion = true` | Path to the SSH private key file |
-| `bastion_ssh_login_command` | `create_bastion = true` | Ready-to-run SSH command |
+| `bastion_instance_id` | `create_bastion = true` | Bastion EC2 instance ID |
+| `bastion_ssm_connect_command` | `create_bastion = true` and `bastion_enable_ssm = true` | Ready-to-run SSM Session Manager command |
+| `bastion_keypair_name` | `create_bastion = true` and not `bastion_ssm_only` | EC2 key pair name |
+| `bastion_ssh_key_file` | `create_bastion = true` and not `bastion_ssm_only` | Path to the SSH private key file |
+| `bastion_ssh_login_command` | `create_bastion = true` and not `bastion_ssm_only` | Ready-to-run SSH command |
+| `bastion_allowed_cidrs` | `create_bastion = true` and not `bastion_ssm_only` | Effective SSH/HTTPS allowed CIDRs (includes auto-detected operator IP) |
 | `efs_id` | `create_efs = true` | EFS file system ID |
 | `s3_bucket_name` | `create_s3_bucket = true` | S3 bucket name |
 | `s3_bucket_arn` | `create_s3_bucket = true` | S3 bucket ARN |
@@ -362,6 +412,10 @@ Pass these values into `csk-cluster-manager` and `ccf-install` as required by th
 | `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone |
 | `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation |
 | `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone |
+| `csk_prereqs_json_file` | `write_csk_prereqs_json = true` | Local path to `<prefix>-csk-prereqs.json` |
+| `acm_certificate_arn` | `create_acm_certificate = true` | ACM certificate ARN for the deployment subdomain |
+
+> The structured `csk_prereqs` object is **not** printed in apply output (to keep logs readable). Use the local JSON file or individual outputs above.
 
 ### Example output
 
@@ -385,9 +439,12 @@ public_subnets = [
 ]
 
 bastion_ip = "44.204.213.215"
+bastion_instance_id = "i-0123456789abcdef0"
 bastion_keypair_name = "phnxai-csk-bastion-keypair"
 bastion_ssh_key_file = "./phnxai-bastion-ssh-key.pem"
 bastion_ssh_login_command = "ssh -i ./phnxai-bastion-ssh-key.pem ubuntu@44.204.213.215"
+bastion_ssm_connect_command = "aws ssm start-session --target i-0123456789abcdef0 --region us-east-1"
+csk_prereqs_json_file = "./phnxai-csk-prereqs.json"
 
 efs_id = "fs-08d0078da18b6d50a"
 
@@ -432,8 +489,14 @@ When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instanc
 | kubectl | `1.30` from Kubernetes apt repository |
 | Helm | Latest Helm 3 via official `get-helm-3` install script |
 | k9s | Latest GitHub release |
+| jq | Latest from Ubuntu apt repository |
+| yq | `4.44.3` from GitHub releases |
+| kind | `0.26.0` from kind release artifacts |
+| clusterctl | `1.9.4` from Cluster API release artifacts |
 | Caddy | Latest from Caddy apt repository |
 | AWS CLI v2 | Installed by Terraform readiness probe after cloud-init |
+
+Versions for templated tools are pinned in `local.bastion_tool_versions` in `bastion.tf` and passed into the bootstrap script via `templatefile()`.
 
 The shared Python venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
 
@@ -465,7 +528,29 @@ Use the generated key or the ready-made output command:
 terraform output -raw bastion_ssh_login_command
 # or
 ssh -i <prefix>-bastion-ssh-key.pem ubuntu@$(terraform output -raw bastion_ip)
+# or
+make ssh-bastion
 ```
+
+When `bastion_ssm_only = true`, SSH key pair and ingress rules are skipped — use SSM instead.
+
+### SSM Session Manager access
+
+When `bastion_enable_ssm = true` (default), the bastion receives an IAM instance profile with `AmazonSSMManagedInstanceCore`:
+
+```bash
+terraform output -raw bastion_ssm_connect_command
+# or
+make ssm-bastion
+```
+
+No inbound SSH port is required when using SSM-only access (`bastion_ssm_only = true`).
+
+### Operator IP auto-detection
+
+When `bastion_include_current_ip = true` and `bastion_ssh_allowed_cidrs` is non-empty, Terraform adds your public IP to the bastion security group. Discovery uses `files/lookup-operator-public-ip.sh` with fallbacks (checkip.amazonaws.com, api.ipify.org, ifconfig.me).
+
+If corporate network policies block those endpoints, set `bastion_operator_public_ip` manually (with or without `/32`) to skip live lookup.
 
 ### Security groups
 
@@ -562,8 +647,9 @@ Public zone delegation depends on where the **parent** hosted zone (`parent_host
 | Scenario | `create_parent_ns_delegation` | What Terraform does |
 |---|---|---|
 | Parent zone in the **same AWS account** | `true` (default) | Looks up the parent zone, creates the child zone, and adds NS records automatically |
-| Parent zone in a **different AWS account** | `false` | Creates the child zone only; you add NS records in the parent account manually |
-| No automatic delegation desired | `false` | Same as cross-account — use exported name servers |
+| Parent zone in a **different AWS account** (manual) | `false` | Creates the child zone only; you add NS records in the parent account manually |
+| Parent zone in a **different AWS account** (automated) | `true` + `parent_hosted_zone_role_arn` | Assumes the given role in the parent account and creates NS records automatically |
+| No automatic delegation desired | `false` | Same as manual cross-account — use exported name servers |
 
 When `create_parent_ns_delegation = false`, after `terraform apply` retrieve the name servers:
 
@@ -582,7 +668,7 @@ phnxai.clouderapartners.click  NS  ns-1234.awsdns-12.org
 
 > **Note:** The private hosted zone is always created in the deployment VPC and does not require parent-zone delegation. Only the public zone needs NS records in the parent domain for internet resolution.
 
-### Example: parent zone in a different AWS account
+### Example: parent zone in a different AWS account (manual delegation)
 
 ```hcl
 prefix                   = "phnxai"
@@ -590,6 +676,17 @@ parent_hosted_zone       = "clouderapartners.click"
 create_public_hosted_zone  = true
 create_parent_ns_delegation = false   # parent zone managed elsewhere
 create_private_hosted_zone = true
+```
+
+### Example: parent zone in a different AWS account (role-based delegation)
+
+```hcl
+prefix                      = "phnxai"
+parent_hosted_zone          = "clouderapartners.click"
+create_public_hosted_zone   = true
+create_parent_ns_delegation = true
+parent_hosted_zone_role_arn = "arn:aws:iam::123456789012:role/Route53DelegationRole"
+create_private_hosted_zone  = true
 ```
 
 ---
@@ -618,18 +715,25 @@ private_subnets = [
 create_bastion               = true
 bastion_ssh_private_key_file = null
 bastion_ssh_allowed_cidrs    = ["203.0.113.10/32"]
+bastion_enable_ssm           = true
+# bastion_operator_public_ip = "203.0.113.10"   # skip live IP lookup when blocked
 
-create_s3_bucket = true
-s3_bucket_name   = "cluster-backup"
+create_s3_bucket              = true
+s3_bucket_name                = "cluster-backup"
+s3_bucket_advanced_features   = true
 
 create_iam_user     = true
 create_iam_policies = true
 
 create_efs = true
 
+write_csk_prereqs_json = true
+
 parent_hosted_zone           = "clouderapartners.click"
 create_public_hosted_zone    = true
 create_parent_ns_delegation  = true    # set false if parent zone is in another AWS account
+# parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
+create_acm_certificate       = true    # requires create_public_hosted_zone = true
 create_private_hosted_zone   = true
 ```
 
@@ -651,6 +755,77 @@ private_subnets = [
 
 ---
 
+## CSK Prerequisites JSON
+
+When `write_csk_prereqs_json = true` (default), Terraform writes `<prefix>-csk-prereqs.json` locally after apply. The file contains a structured bundle of VPC, subnet, security group, EFS, S3, IAM, Route 53, ACM, and bastion values intended for downstream CSK/CCF installers.
+
+| Property | Details |
+|---|---|
+| File path | `<prefix>-csk-prereqs.json` (gitignored, mode `0600`) |
+| Output reference | `terraform output csk_prereqs_json_file` |
+| Disable | Set `write_csk_prereqs_json = false` |
+
+The full JSON object is **not** echoed in `terraform apply` output — only the file path is exported, to keep apply logs readable.
+
+Example structure:
+
+```json
+{
+  "prefix": "phnxai",
+  "aws_region": "us-east-1",
+  "vpc": { "id": "vpc-...", "cidr": "10.0.0.0/16" },
+  "private_subnets": [{ "id": "subnet-...", "name": "phnxai-csk-private-01", "az": "us-east-1a" }],
+  "intra_cluster_security_group_id": "sg-...",
+  "bastion": { "instance_id": "i-...", "ip": "...", "ssm_connect_command": "aws ssm start-session ..." }
+}
+```
+
+---
+
+## Developer Tooling
+
+### Makefile targets
+
+| Target | Description |
+|---|---|
+| `make init` | `terraform init` |
+| `make fmt` / `make fmt-check` | Format or check Terraform formatting |
+| `make validate` | `terraform init` + `terraform validate` |
+| `make plan` / `make apply` / `make destroy` | Standard Terraform workflow |
+| `make output-json` | `terraform output -json` |
+| `make ssh-bastion` | Run `bastion_ssh_login_command` from state |
+| `make ssm-bastion` | Run `bastion_ssm_connect_command` from state |
+| `make docs` | Regenerate `docs/terraform-docs.md` via terraform-docs |
+
+### Pre-commit hooks
+
+Install and run locally:
+
+```bash
+pip install pre-commit   # or brew install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+Hooks: `terraform_fmt`, `terraform_validate` (no backend), `terraform_docs`, and `shellcheck` on the bastion bootstrap template.
+
+### CI
+
+GitHub Actions (`.github/workflows/terraform.yml`) runs on push/PR to `main`: `terraform fmt -check`, `terraform init -backend=false`, `terraform validate`, and shellcheck on the bastion bootstrap script.
+
+### Remote state backend (optional)
+
+For team or production use, copy `backend.tf.example` to `backend.tf`, set your S3 bucket values, and migrate state:
+
+```bash
+cp backend.tf.example backend.tf
+terraform init -migrate-state
+```
+
+Uses S3 native locking (`use_lockfile = true`; requires Terraform `>= 1.10`).
+
+---
+
 ## Provider Requirements
 
 | Provider | Version |
@@ -659,6 +834,9 @@ private_subnets = [
 | `hashicorp/tls` | `>= 4.0` |
 | `hashicorp/local` | `>= 2.4` |
 | `hashicorp/null` | `>= 3.0` |
+| `hashicorp/external` | `>= 2.3` |
+
+Terraform `>= 1.3` (or OpenTofu `>= 1.6`). Provider versions are pinned in `.terraform.lock.hcl`, which is committed so `terraform init` resolves the same versions across machines and CI.
 
 ---
 
