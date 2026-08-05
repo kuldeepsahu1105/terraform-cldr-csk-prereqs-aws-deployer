@@ -12,7 +12,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 
 | If you want to… | Jump to |
 |---|---|
-| Deploy in ~10 minutes | [Quick Start](#quick-start) |
+| Deploy in ~5 minutes | [Quick Start](#quick-start) |
 | Pick VPN vs public internet | [Deployment models](#deployment-models) |
 | Use an existing VPC | [Existing VPC mode](#existing-vpc-mode) |
 | See what Terraform creates | [What gets created](#what-gets-created) |
