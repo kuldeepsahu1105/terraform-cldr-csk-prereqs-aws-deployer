@@ -217,6 +217,11 @@ output "csk_prereqs_json_file" {
   description = "Local path to the generated CSK prerequisites JSON file"
 }
 
+output "cost_report_file" {
+  value       = var.write_cost_report ? local_file.cost_report[0].filename : ""
+  description = "Local path to the generated infrastructure cost estimate report"
+}
+
 output "acm_certificate_arn" {
   value       = var.create_acm_certificate && var.create_public_hosted_zone ? aws_acm_certificate.csk[0].arn : ""
   description = "ACM certificate ARN for the deployment subdomain"

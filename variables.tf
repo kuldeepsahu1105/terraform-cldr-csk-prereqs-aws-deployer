@@ -248,6 +248,68 @@ variable "write_csk_prereqs_json" {
   default     = true
 }
 
+variable "write_cost_report" {
+  type        = bool
+  description = "Write a local <prefix>-cost-report.txt file with estimated hourly/daily/weekly/monthly infrastructure costs."
+  default     = true
+}
+
+variable "cost_use_dynamic_pricing" {
+  type        = bool
+  description = "When true (default), query AWS Price List API for on-demand rates in var.aws_region at plan/apply time. Requires aws CLI and jq. Falls back to static us-east-1 estimates if lookup fails."
+  default     = true
+}
+
+variable "cost_pricing_region" {
+  type        = string
+  description = "Deprecated: pricing is derived from var.aws_region when cost_use_dynamic_pricing = true. Used only in static-fallback mode."
+  default     = "us-east-1"
+}
+
+variable "cost_assumed_nat_data_gb_month" {
+  type        = number
+  description = "Assumed NAT Gateway data processing volume in GB per month (per NAT) for cost estimates."
+  default     = 100
+
+  validation {
+    condition     = var.cost_assumed_nat_data_gb_month >= 0
+    error_message = "cost_assumed_nat_data_gb_month must be >= 0."
+  }
+}
+
+variable "cost_assumed_efs_storage_gb" {
+  type        = number
+  description = "Assumed EFS Standard storage in GB for monthly cost estimates."
+  default     = 50
+
+  validation {
+    condition     = var.cost_assumed_efs_storage_gb >= 0
+    error_message = "cost_assumed_efs_storage_gb must be >= 0."
+  }
+}
+
+variable "cost_assumed_s3_storage_gb" {
+  type        = number
+  description = "Assumed S3 Standard storage in GB for monthly cost estimates."
+  default     = 100
+
+  validation {
+    condition     = var.cost_assumed_s3_storage_gb >= 0
+    error_message = "cost_assumed_s3_storage_gb must be >= 0."
+  }
+}
+
+variable "cost_bastion_hourly_usd" {
+  type        = number
+  description = "Fallback on-demand Linux hourly USD for the bastion when bastion_instance_type is not in the built-in price map."
+  default     = 0.0416
+
+  validation {
+    condition     = var.cost_bastion_hourly_usd >= 0
+    error_message = "cost_bastion_hourly_usd must be >= 0."
+  }
+}
+
 # ------- S3 bucket (optional) -------
 variable "create_s3_bucket" {
   description = "Flag to determine if an S3 bucket should be created"

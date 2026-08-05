@@ -22,6 +22,7 @@ Terraform root module that provisions the AWS VPC and supporting infrastructure 
 - [Route 53 Hosted Zones](#route-53-hosted-zones)
 - [Example Configuration](#example-configuration)
 - [CSK Prerequisites JSON](#csk-prerequisites-json)
+- [Cost Estimate Report](#cost-estimate-report)
 - [Developer Tooling](#developer-tooling)
 - [Provider Requirements](#provider-requirements)
 - [Authors](#authors)
@@ -56,6 +57,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `create_parent_ns_delegation = true` | NS records in parent zone (same account, or cross-account via `parent_hosted_zone_role_arn`) |
 | `create_acm_certificate = true` | ACM wildcard certificate for `*.<prefix>.<parent>` with DNS validation |
 | `write_csk_prereqs_json = true` | Local `<prefix>-csk-prereqs.json` bundle for downstream installers |
+| `write_cost_report = true` | Local `<prefix>-cost-report.txt` with estimated hourly/daily/weekly/monthly costs |
 
 > **Bastion workstation:** When enabled, the bastion is an Ubuntu 24.04 LTS EC2 instance provisioned via cloud-init as a CSK/CCF installer jump host. It ships with **Docker, Podman, Ansible, OpenTofu, ORAS CLI, Flux CLI, kubectl, Helm, k9s, jq, yq, kind, clusterctl, Caddy, AWS CLI v2**, and related prerequisites — ready for use once Terraform completes the cloud-init readiness check. Access via SSH (optional) or **AWS Systems Manager Session Manager** (default profile attached).
 
@@ -90,6 +92,7 @@ terraform-cldr-csk-prereqs-deployer/
 ├── hosted_zone.tf                   # Route 53 public/private hosted zones, NS delegation
 ├── acm.tf                           # Optional ACM wildcard certificate + DNS validation
 ├── prereqs_json.tf                  # Local CSK prerequisites JSON export
+├── cost_report.tf                   # Local infrastructure cost estimate report
 ├── variables.tf                     # Input variable definitions
 ├── outputs.tf                       # Exported values for downstream installers
 ├── provider.tf                      # Terraform and provider version constraints
@@ -102,7 +105,8 @@ terraform-cldr-csk-prereqs-deployer/
 ├── .github/workflows/terraform.yml  # CI: fmt, validate, shellcheck on push/PR
 └── files/
     ├── bastion-csk-installer-prereqs.sh.tftpl   # Bastion cloud-init bootstrap (templated)
-    └── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
+    ├── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
+    └── lookup-region-pricing.sh                 # Regional AWS Price List API lookup for cost report
 ```
 
 Sensitive artifacts written locally (excluded by `.gitignore`):
@@ -110,6 +114,7 @@ Sensitive artifacts written locally (excluded by `.gitignore`):
 - `<prefix>-bastion-ssh-key.pem` — auto-generated bastion private key
 - `<prefix>-iam-credentials.csv` — IAM user access key and secret
 - `<prefix>-csk-prereqs.json` — structured prerequisites bundle for downstream installers
+- `<prefix>-cost-report.txt` — estimated infrastructure costs (hourly / daily / weekly / monthly)
 
 ---
 
@@ -458,6 +463,7 @@ terraform output bastion_ip                         # when create_bastion = true
 terraform output bastion_ssh_login_command          # ready-to-run SSH command
 terraform output bastion_ssm_connect_command        # when bastion_enable_ssm = true
 terraform output csk_prereqs_json_file              # path to local JSON bundle (default on)
+terraform output cost_report_file                   # path to local cost estimate (default on)
 terraform output efs_id                             # when create_efs = true
 terraform output s3_bucket_name                     # when create_s3_bucket = true
 terraform output acm_certificate_arn                # when create_acm_certificate = true
@@ -539,6 +545,12 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `write_csk_prereqs_json` | `bool` | `true` | Write local `<prefix>-csk-prereqs.json` with VPC, subnets, bastion, DNS, S3, and IAM values |
+| `write_cost_report` | `bool` | `true` | Write local `<prefix>-cost-report.txt` with estimated infrastructure costs |
+| `cost_use_dynamic_pricing` | `bool` | `true` | Query AWS Price List API for `var.aws_region` (requires aws CLI + jq) |
+| `cost_assumed_nat_data_gb_month` | `number` | `100` | Assumed NAT data processing GB/month per gateway (cost report) |
+| `cost_assumed_efs_storage_gb` | `number` | `50` | Assumed EFS Standard storage GB (cost report) |
+| `cost_assumed_s3_storage_gb` | `number` | `100` | Assumed S3 Standard storage GB (cost report) |
+| `cost_bastion_hourly_usd` | `number` | `0.0416` | Fallback bastion $/hour when instance type is not in the static map (static mode only) |
 
 ### S3 bucket *(optional)*
 
@@ -601,6 +613,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation |
 | `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone |
 | `csk_prereqs_json_file` | `write_csk_prereqs_json = true` | Local path to `<prefix>-csk-prereqs.json` |
+| `cost_report_file` | `write_cost_report = true` | Local path to `<prefix>-cost-report.txt` |
 | `acm_certificate_arn` | `create_acm_certificate = true` | ACM certificate ARN for the deployment subdomain |
 
 > The structured `csk_prereqs` object is **not** printed in apply output (to keep logs readable). Use the local JSON file or individual outputs above.
@@ -985,6 +998,41 @@ Example structure:
   "intra_cluster_security_group_id": "sg-...",
   "bastion": { "instance_id": "i-...", "ip": "...", "ssm_connect_command": "aws ssm start-session ..." }
 }
+```
+
+---
+
+## Cost Estimate Report
+
+When `write_cost_report = true` (default), Terraform writes `<prefix>-cost-report.txt` after apply with **estimated** on-demand costs for resources this module provisions.
+
+| Property | Details |
+|---|---|
+| File path | `<prefix>-cost-report.txt` (gitignored, mode `0600`) |
+| Output reference | `terraform output cost_report_file` |
+| Disable | Set `write_cost_report = false` |
+
+The report includes per-component and **total** estimates for:
+
+| Period | Calculation |
+|---|---|
+| **Per hour** | Sum of hourly-rated resources + monthly storage/zone fees ÷ 730 |
+| **Per day** | Hourly × 24 |
+| **Per week** | Hourly × 168 |
+| **Per month** | Hourly × 730, or direct monthly fees (Route 53, EFS, S3, EBS) |
+
+**Components estimated** (when enabled): NAT Gateway (+ assumed data processing), bastion EC2 and root EBS, EFS storage, S3 storage, Route 53 hosted zones. VPC, IAM, and ACM public certs are shown as $0.
+
+**Not included:** CSK/CCF worker nodes, load balancers, internet data transfer out, CloudWatch, or resources created by downstream installers.
+
+Pricing uses **AWS Price List API** rates for `var.aws_region` when `cost_use_dynamic_pricing = true` (default). Requires **AWS CLI** and **jq** at plan/apply time; falls back to static us-east-1 estimates if lookup fails or the region is unmapped. Set `cost_use_dynamic_pricing = false` to use static prices only (no API call).
+
+Adjust storage/data assumptions via `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, and `cost_assumed_s3_storage_gb`. This is an estimate only — use **AWS Cost Explorer** for actual billed amounts.
+
+Example:
+
+```bash
+cat $(terraform output -raw cost_report_file)
 ```
 
 ---
