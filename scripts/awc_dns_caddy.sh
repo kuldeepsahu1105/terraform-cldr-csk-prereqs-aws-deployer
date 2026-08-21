@@ -34,15 +34,15 @@ set -euo pipefail
 ##############################################################################
 # CONFIG
 ##############################################################################
-DOMAIN="kytest.clouderapartners.click"
-PREFIX="kyawc"
-BASTION_IP="54.149.193.27"
+DOMAIN="coepse.clouderapartners.click"
+PREFIX="awc"
+BASTION_IP="13.56.14.229"
 
 # ELB hostnames for AwC console. Override this value for each run if needed.
 # This URL will be FQDN of internal traefic ingress nlb.
-ELB="k8s-istioing-defaulta-962dbd4f33-887f6d07c87d5544.elb.us-west-2.amazonaws.com"
+ELB="k8s-istioing-defaulta-010dba16e2-d439a874f69d1a5c.elb.us-west-1.amazonaws.com"
 
-CADDY_FILE_NAME="kyawc.caddyfile"
+CADDY_FILE_NAME="awc.caddyfile"
 CADDY_OUT_DIR="/etc/caddy/Caddyfile.d/"
 DRY_RUN="false"
 TTL=300

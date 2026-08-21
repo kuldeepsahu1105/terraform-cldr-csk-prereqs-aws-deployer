@@ -22,12 +22,12 @@ set -euo pipefail
 # CONFIG
 ##############################################################################
 
-BASE_DOMAIN="phoenix-ai.clouderapartners.click"
+BASE_DOMAIN="coepse.clouderapartners.click"
 PREFIX="ccf"
-REGION="us-east-1"
+REGION="us-west-1"
 
 # Internal Traefik NLB inside the VPC.
-NLB_DNS="k8s-traefik-traefik-61bf8ad58f-196f8c18c5652efc.elb.us-east-1.amazonaws.com"
+NLB_DNS="k8s-traefik-traefik-ac079745ae-6246bf874e71913f.elb.us-west-1.amazonaws.com"
 
 DRY_RUN="false"
 

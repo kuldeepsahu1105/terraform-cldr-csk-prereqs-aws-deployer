@@ -32,12 +32,12 @@ set -euo pipefail
 # CONFIG
 ##############################################################################
 
-BASE_DOMAIN="phoenix-ai.clouderapartners.click"
+BASE_DOMAIN="coepse.clouderapartners.click"
 PREFIX="ccf"
-BASTION_IP="44.204.213.215"
+BASTION_IP="13.56.14.229"
 
 # Internal Traefik NLB — reverse_proxy target for Caddy blocks on the bastion.
-NLB_DNS="k8s-traefik-traefik-61bf8ad58f-196f8c18c5652efc.elb.us-east-1.amazonaws.com"
+NLB_DNS="k8s-traefik-traefik-ac079745ae-6246bf874e71913f.elb.us-west-1.amazonaws.com"
 
 CADDY_FILE_NAME="ccf.caddyfile"
 CADDY_OUT_DIR="/etc/caddy/Caddyfile.d/"
