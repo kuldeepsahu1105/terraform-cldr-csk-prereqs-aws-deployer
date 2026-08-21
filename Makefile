@@ -1,40 +1,86 @@
-.PHONY: init fmt fmt-check validate plan apply destroy output-json ssh-bastion ssm-bastion docs
+# AWS CSK/CCF prereqs — operator Makefile
+#
+# Quick start:
+#   make help
+#   make init-config PREFIX=coetest   # creates terraform.tfvars.coetest + workspace coetest
+#   vim terraform.tfvars.coetest
+#   make show-config PREFIX=coetest
+#   make apply PREFIX=coetest           # auto-selects workspace coetest
 
-TF ?= terraform
+SHELL := /usr/bin/env bash
+
+TF_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+SCRIPTS := $(TF_ROOT)/scripts
+TF      ?= terraform
+PREFIX  ?=
+export PREFIX
+TF_AUTO_APPROVE ?= no
+
+.PHONY: help help-more init-config list-prefixes show-config show-bastion show-outputs \
+	init validate fmt fmt-check plan apply destroy workspace outputs output-json \
+	ssh-bastion ice-bastion ssm-bastion docs
+
+.DEFAULT_GOAL := help
+
+help:
+	@bash "$(SCRIPTS)/show-help.sh"
+
+help-more:
+	@bash "$(SCRIPTS)/show-help-more.sh"
+
+init-config:
+	@bash "$(SCRIPTS)/init-config.sh"
+
+list-prefixes:
+	@bash "$(SCRIPTS)/list-prefixes.sh"
+
+show-config:
+	@bash "$(SCRIPTS)/show-config.sh"
+
+show-bastion:
+	@bash "$(SCRIPTS)/show-bastion.sh"
+
+show-outputs:
+	@bash "$(SCRIPTS)/show-outputs.sh"
 
 init:
-	$(TF) init
-
-fmt:
-	$(TF) fmt -recursive
-
-fmt-check:
-	$(TF) fmt -check -recursive
+	@bash "$(SCRIPTS)/tf-wrap.sh" init
 
 validate: init
-	$(TF) validate
+	@$(TF) -chdir="$(TF_ROOT)" validate
 
-plan: init
-	$(TF) plan
+fmt:
+	@$(TF) -chdir="$(TF_ROOT)" fmt -recursive
 
-apply: init
-	$(TF) apply
+fmt-check:
+	@$(TF) -chdir="$(TF_ROOT)" fmt -check -recursive
 
-destroy: init
-	$(TF) destroy
+workspace:
+	@bash "$(SCRIPTS)/tf-wrap.sh" workspace
+
+plan:
+	@bash "$(SCRIPTS)/tf-wrap.sh" plan
+
+apply:
+	@bash "$(SCRIPTS)/tf-wrap.sh" apply
+
+destroy:
+	@bash "$(SCRIPTS)/tf-wrap.sh" destroy
+
+outputs: show-outputs
 
 output-json:
-	$(TF) output -json
+	@bash "$(SCRIPTS)/tf-wrap.sh" workspace >/dev/null
+	@bash -c 'source "$(SCRIPTS)/lib/common.sh"; prepare_terraform; $(TF) -chdir="$(TF_ROOT)" output -json'
 
 ssh-bastion:
-	@cmd=$$($(TF) output -raw bastion_ssh_login_command 2>/dev/null); \
-	if [ -z "$$cmd" ]; then echo "SSH bastion access is not enabled (bastion_ssm_only may be true)."; exit 1; fi; \
-	eval $$cmd
+	@bash "$(SCRIPTS)/bastion-connect.sh" ssh
+
+ice-bastion:
+	@bash "$(SCRIPTS)/bastion-connect.sh" ice
 
 ssm-bastion:
-	@cmd=$$($(TF) output -raw bastion_ssm_connect_command 2>/dev/null); \
-	if [ -z "$$cmd" ]; then echo "SSM bastion access is not enabled."; exit 1; fi; \
-	eval $$cmd
+	@bash "$(SCRIPTS)/bastion-connect.sh" ssm
 
 docs:
 	terraform-docs markdown table --output-file docs/terraform-docs.md --output-mode inject .

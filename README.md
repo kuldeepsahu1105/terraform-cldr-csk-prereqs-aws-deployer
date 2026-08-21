@@ -27,21 +27,50 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 
 **Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with VPC/EC2/EFS/S3/IAM/Route 53 permissions, and optionally AWS CLI + jq when using dynamic cost pricing or operator IP auto-detection.
 
+### Recommended — Makefile + per-prefix workspace
+
+One environment per `PREFIX`. The Makefile **auto-creates or selects** a Terraform workspace named `<PREFIX>` on `init-config`, `init`, `plan`, and `apply`.
+
 ```bash
 git clone <this-repo>
 cd terraform-cldr-csk-prereqs-deployer
 
+make help
+make init-config PREFIX=<name>
+# Edit terraform.tfvars.<name> — prefix, aws_region, bastion/DNS/Owner
+
+make show-config PREFIX=<name>
+make plan PREFIX=<name>
+make apply PREFIX=<name>
+```
+
+### Direct Terraform commands (same PREFIX workflow)
+
+Use this if you prefer raw Terraform instead of Make. Workspace name should match your prefix.
+
+```bash
+cp terraform.tfvars.sample terraform.tfvars.<name>
+# Edit prefix, aws_region, and feature flags in terraform.tfvars.<name>
+
+terraform init
+terraform workspace select <name> || terraform workspace new <name>
+terraform plan  -var-file=terraform.tfvars.<name>
+terraform apply -var-file=terraform.tfvars.<name>
+```
+
+Or run `make init-config PREFIX=<name>` first — it creates `terraform.tfvars.<name>` **and** the matching workspace — then use the Terraform commands above.
+
+### Legacy single-file flow (default workspace)
+
+```bash
 cp terraform.tfvars.sample terraform.tfvars
-# Edit prefix, aws_region, and feature flags — see terraform.tfvars.sample
+# edit terraform.tfvars
 
 terraform init
 terraform plan
 terraform apply
-```
 
-**Or with Make:**
-
-```bash
+# Or via Make (default workspace):
 make init && make plan && make apply
 ```
 
@@ -53,8 +82,14 @@ terraform output -raw csk_prereqs_json_file
 cat ./<prefix>-csk-prereqs.json
 
 # 2. Connect to bastion (when create_bastion = true)
-terraform output -raw bastion_ssm_connect_command   # SSM (default)
-terraform output -raw bastion_ssh_login_command     # SSH (when not ssm-only)
+terraform output -raw bastion_ssm_connect_command
+terraform output -raw bastion_ice_connect_command
+terraform output -raw bastion_ssh_login_command
+# Or via Make:
+make show-bastion PREFIX=<name>
+make ssm-bastion PREFIX=<name>    # Session Manager
+make ice-bastion PREFIX=<name>    # EC2 Instance Connect (no PEM)
+make ssh-bastion PREFIX=<name>    # SSH + PEM
 
 # 3. Cost estimate (default: on)
 cat $(terraform output -raw cost_report_file)
@@ -104,7 +139,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 **Always**
 
 - VPC (new) **or** lookup of `existing_vpc_id`
-- Private subnets tagged for internal ELB (`kubernetes.io/role/internal-elb=1`)
+- Private subnets (optionally tag `kubernetes.io/role/internal-elb=1` via `private_subnets[].tags` if your LB controller requires it)
 - Private route tables
 - Intra-cluster security group (self-referencing pod/node traffic)
 
@@ -185,7 +220,7 @@ terraform-cldr-csk-prereqs-deployer/
 ├── hosted_zone.tf, acm.tf, prereqs_json.tf, cost_report.tf
 ├── variables.tf, outputs.tf, provider.tf
 ├── terraform.tfvars.sample    # start here for configuration
-├── Makefile                     # init, plan, apply, ssh-bastion, ssm-bastion
+├── Makefile                     # init, plan, apply, ssh-bastion, ice-bastion, ssm-bastion
 ├── backend.tf.example           # optional remote state
 ├── files/                       # bastion bootstrap, IP/pricing lookup scripts
 └── scripts/                     # optional manual DNS helpers (not run by Terraform)
@@ -283,7 +318,7 @@ After apply, Terraform prints outputs and (by default) writes local files. Disab
 |---|---|---|
 | `vpc_id`, `vpc_cidr`, `private_subnets` | Always | Downstream cluster placement |
 | `public_subnets` | Public tier enabled | Bastion / load balancer subnets |
-| `bastion_*` | `create_bastion = true` | SSH, SSM, instance ID |
+| `bastion_*` | `create_bastion = true` | SSH, EC2 Instance Connect, SSM, instance ID |
 | `efs_id` | `create_efs = true` | Shared storage mount |
 | `s3_bucket_*` | S3 enabled + name set | Artifact/backup bucket |
 | `iam_user_name`, `iam_policy_names` | IAM enabled | Restricted deployer credentials |
@@ -336,9 +371,18 @@ When `create_bastion = true`, Terraform launches Ubuntu 24.04 in the first publi
 terraform output -raw bastion_ssm_connect_command   # recommended
 make ssm-bastion
 
-terraform output -raw bastion_ssh_login_command     # when SSH enabled
+terraform output -raw bastion_ice_connect_command   # EC2 Instance Connect (no local PEM)
+make ice-bastion
+
+terraform output -raw bastion_ssh_login_command     # SSH + terraform PEM
 make ssh-bastion
 ```
+
+| Method | Requires | Operator IAM (your AWS profile) |
+|---|---|---|
+| SSM | `bastion_enable_ssm = true` | `ssm:StartSession` on the bastion instance |
+| EC2 Instance Connect | SSH enabled (`bastion_ssm_only = false`), port 22 reachable | `ec2-instance-connect:SendSSHPublicKey`, `ec2:DescribeInstances` |
+| SSH + PEM | `bastion_ssm_only = false` | Local `<prefix>-bastion-ssh-key.pem` |
 
 Set `bastion_ssm_only = true` for Session Manager only — no SSH key or inbound port 22.
 
@@ -389,6 +433,8 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
 | Policies | EC2/ELB, IAM (`<prefix>-*`), Route 53, S3 — four scoped policies |
 
+The IAM policy includes an **`IAMReadOnly`** statement with `iam:GetInstanceProfile`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:GetRole`, `iam:GetRolePolicy`, and `iam:List*` (CSK/CCF read checks), plus scoped `iam:TagRole`, `iam:TagPolicy`, and `iam:TagInstanceProfile` for `{prefix}-*` resources. No manual console step is needed when `create_iam_policies = true`.
+
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
 When zones are not created here, set `existing_public_hosted_zone_id` and `existing_private_hosted_zone_id` for the Route 53 policy scope.
@@ -430,7 +476,7 @@ Default: **on** (`write_csk_prereqs_json = true`).
   "aws_region": "us-east-1",
   "vpc": { "id": "vpc-...", "cidr": "10.0.0.0/16" },
   "private_subnets": [{ "id": "subnet-...", "name": "csk01-csk-private-01", "az": "us-east-1a" }],
-  "bastion": { "instance_id": "i-...", "ssm_connect_command": "aws ssm start-session ..." }
+  "bastion": { "instance_id": "i-...", "ice_connect_command": "aws ec2-instance-connect ssh ...", "ssm_connect_command": "aws ssm start-session ..." }
 }
 ```
 
@@ -623,14 +669,35 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 
 ## Developer tooling
 
+**Makefile** (auto-selects/creates workspace `<PREFIX>` when `PREFIX` is set):
+
 ```bash
-make init          # terraform init
-make plan          # plan
-make apply         # apply
-make ssh-bastion   # SSH via output command
-make ssm-bastion   # SSM via output command
-make docs          # regenerate terraform-docs
+make init-config PREFIX=<name>   # create terraform.tfvars.<name> + workspace
+make show-config PREFIX=<name> # pre-flight checklist
+make plan PREFIX=<name>
+make apply PREFIX=<name>
+make show-outputs PREFIX=<name>
+make ssm-bastion PREFIX=<name>
+make ice-bastion PREFIX=<name>
+make ssh-bastion PREFIX=<name>
+make destroy PREFIX=<name>
+make list-prefixes             # saved tfvars + workspaces
+make help / make help-more
 ```
+
+**Direct Terraform** (equivalent commands):
+
+```bash
+terraform init
+terraform workspace select <name> || terraform workspace new <name>
+terraform plan  -var-file=terraform.tfvars.<name>
+terraform apply -var-file=terraform.tfvars.<name>
+terraform output -raw vpc_id
+terraform output -json
+terraform destroy -var-file=terraform.tfvars.<name>
+```
+
+**Hygiene:** `make fmt`, `make validate`, `make docs`
 
 **Pre-commit:** `pre-commit install && pre-commit run --all-files` — fmt, validate, terraform-docs, shellcheck.
 

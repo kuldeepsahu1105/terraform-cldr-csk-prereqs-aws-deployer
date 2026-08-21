@@ -102,6 +102,13 @@ output "bastion_ssm_connect_command" {
   value       = var.create_bastion && var.bastion_enable_ssm ? "aws ssm start-session --target ${aws_instance.bastion[0].id} --region ${var.aws_region}" : ""
   description = "Connect to the bastion via AWS Systems Manager Session Manager"
 }
+
+output "bastion_ice_connect_command" {
+  value = local.bastion_use_ssh ? (
+    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type standard"
+  ) : ""
+  description = "Connect to the bastion via EC2 Instance Connect (no local PEM; requires operator ec2-instance-connect:SendSSHPublicKey)"
+}
 /*
 output "bastion_public_ip" {
   value       = var.create_bastion ? aws_instance.bastion[0].public_ip : ""

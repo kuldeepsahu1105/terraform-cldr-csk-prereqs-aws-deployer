@@ -277,8 +277,18 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
-    effect    = "Allow"
-    actions   = ["iam:Get*", "iam:List*"]
+    sid    = "IAMReadOnly"
+    effect = "Allow"
+
+    actions = [
+      "iam:GetInstanceProfile",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:List*",
+    ]
+
     resources = ["*"]
   }
 

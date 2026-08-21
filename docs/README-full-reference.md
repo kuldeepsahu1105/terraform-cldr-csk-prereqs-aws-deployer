@@ -166,7 +166,7 @@ flowchart TB
         end
 
         subgraph PrivateTier["Private tier — always created"]
-            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
+            PRIV["Private subnet(s)"]
             INTRA_SG["Intra-cluster security group<br/>self-referencing ingress"]
             WORKERS["CSK / CCF worker nodes<br/>(downstream installers)"]
         end
@@ -203,7 +203,7 @@ flowchart TB
 
 ### Resource relationships
 
-- **Private subnets** are always created and tagged `kubernetes.io/role/internal-elb=1` for AWS Load Balancer Controller compatibility.
+- **Private subnets** are always created. The `kubernetes.io/role/internal-elb=1` tag is no longer applied by default (optional via `private_subnets[].tags` if needed).
 - **NAT Gateways** are created only when `create_public_subnet = true`, one per public subnet. Private route tables receive a default route via NAT when NAT Gateways exist.
 - **Bastion** is placed in the first public subnet, carries both the bastion SSH security group and the intra-cluster security group, and can reach private cluster nodes directly.
 - **EFS mount targets** are created in every private subnet when `create_efs = true`.
