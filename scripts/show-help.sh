@@ -17,7 +17,7 @@ ui_step 3 "make show-config PREFIX=<name>" "Checklist — warns on template defa
 ui_step 4 "make plan PREFIX=<name>" "Review changes"
 ui_step 5 "make apply PREFIX=<name>" "Create VPC, bastion, IAM, S3, EFS, DNS"
 ui_note "One env per PREFIX — workspace auto-created on init-config, init, plan, apply"
-ui_note "Direct terraform: workspace select <PREFIX> || workspace new <PREFIX> && plan -var-file=terraform.tfvars.<PREFIX>"
+ui_note "Direct terraform: terraform workspace new <PREFIX> (or select if exists); plan -var-file=terraform.tfvars.<PREFIX>"
 ui_note "Legacy single-file flow still works: cp sample terraform.tfvars && make apply"
 ui_cmd "make list-prefixes"
 

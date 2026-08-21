@@ -29,7 +29,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 
 ### Recommended — Makefile + per-prefix workspace
 
-One environment per `PREFIX`. The Makefile **auto-creates or selects** a Terraform workspace named `<PREFIX>` on `init-config`, `init`, `plan`, and `apply`.
+One environment per `PREFIX`. The Makefile **auto-creates or selects** a Terraform workspace named `<PREFIX>` on `init-config`, `init`, `plan`, and `apply` — so state is isolated per deployment.
 
 ```bash
 git clone <this-repo>
@@ -44,23 +44,32 @@ make plan PREFIX=<name>
 make apply PREFIX=<name>
 ```
 
-### Direct Terraform commands (same PREFIX workflow)
+### Direct Terraform commands (per-prefix workspace)
 
-Use this if you prefer raw Terraform instead of Make. Workspace name should match your prefix.
+Use this if you prefer raw Terraform. **Create a workspace named after your prefix** so each deployment gets its own state file.
 
 ```bash
 cp terraform.tfvars.sample terraform.tfvars.<name>
 # Edit prefix, aws_region, and feature flags in terraform.tfvars.<name>
 
 terraform init
-terraform workspace select <name> || terraform workspace new <name>
+
+# Dedicated workspace per deployment (same as PREFIX in Make)
+terraform workspace list
+terraform workspace new <name>      # first time for this prefix
+# terraform workspace select <name> # use when the workspace already exists
+
 terraform plan  -var-file=terraform.tfvars.<name>
 terraform apply -var-file=terraform.tfvars.<name>
 ```
 
-Or run `make init-config PREFIX=<name>` first — it creates `terraform.tfvars.<name>` **and** the matching workspace — then use the Terraform commands above.
+Or run `make init-config PREFIX=<name>` first — it creates `terraform.tfvars.<name>` **and** runs `terraform workspace new <name>` (or selects it if it already exists) — then use the Terraform commands above.
 
-### Legacy single-file flow (default workspace)
+> **Why a named workspace?** Terraform stores separate state per workspace under `terraform.tfstate.d/<name>/`. Using `<name>` = your `prefix` keeps multiple deployments (e.g. `coepse`, `csk01`) isolated in one repo checkout.
+
+### Legacy single-file flow (`terraform.tfvars` only)
+
+For a **single** deployment with one shared `terraform.tfvars` and no `PREFIX=` / workspace switching. Terraform stays on the built-in **`default`** workspace unless you change it manually — that is why this path is labeled “default workspace”. It still works, but does not isolate state when you add a second environment later.
 
 ```bash
 cp terraform.tfvars.sample terraform.tfvars
@@ -70,9 +79,11 @@ terraform init
 terraform plan
 terraform apply
 
-# Or via Make (default workspace):
+# Or via Make (no PREFIX — uses default workspace):
 make init && make plan && make apply
 ```
+
+For multiple environments, use the **per-prefix workspace** flow above instead of sharing `default`.
 
 ### After apply — three things to grab
 
@@ -685,11 +696,13 @@ make list-prefixes             # saved tfvars + workspaces
 make help / make help-more
 ```
 
-**Direct Terraform** (equivalent commands):
+**Direct Terraform** (per-prefix workspace — same isolation as Make):
 
 ```bash
 terraform init
-terraform workspace select <name> || terraform workspace new <name>
+terraform workspace list
+terraform workspace new <name>      # first deployment for this prefix
+# terraform workspace select <name> # switch to an existing prefix workspace
 terraform plan  -var-file=terraform.tfvars.<name>
 terraform apply -var-file=terraform.tfvars.<name>
 terraform output -raw vpc_id
