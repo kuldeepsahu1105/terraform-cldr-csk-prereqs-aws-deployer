@@ -16,6 +16,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Pick VPN vs public internet | [Deployment models](#deployment-models) |
 | Use an existing VPC | [Existing VPC mode](#existing-vpc-mode) |
 | See what Terraform creates | [What gets created](#what-gets-created) |
+| Architecture & run flows | [Architecture](#architecture) |
 | Connect to the bastion | [Bastion host](#bastion-host) |
 | Full variable reference | [Input variables](#input-variables) |
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
@@ -179,48 +180,161 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 
 ## Architecture
 
+### AWS infrastructure (what Terraform builds)
+
+Reflects the **current module layout**: always-on core networking in `main.tf`, optional components in dedicated `.tf` files, local exports, and the Makefile operator layer.
+
 ```mermaid
 flowchart TB
-    subgraph External["External"]
+    subgraph External["External connectivity"]
         Internet(["Internet"])
         VPN(["VPN / DirectConnect"])
+        Operator(["Operator laptop"])
     end
 
-    subgraph Module["This Terraform module"]
-        MAIN["VPC · subnets · routing · SG · S3"]
-        BASTION["Bastion EC2 · SSH/SSM"]
-        EFS["EFS · mount targets"]
-        IAM["IAM user · scoped policies"]
-        R53["Route 53 public + private zones"]
+    subgraph OperatorLayer["Operator layer (Makefile / scripts)"]
+        MK["Makefile · scripts/<br/>init-config · plan · apply · bastion-connect"]
+        WS["Terraform workspace<br/>terraform.tfstate.d/&lt;prefix&gt;/"]
     end
 
-    subgraph VPC["AWS VPC"]
-        PUB["Public tier<br/>(optional)"]
-        PRIV["Private tier<br/>(always)"]
-        NAT["NAT Gateway"]
-        B["Bastion"]
-        W["CSK / CCF nodes<br/>(downstream)"]
+    subgraph TFModule["Terraform root module"]
+        direction TB
+        MAIN["main.tf<br/>VPC · subnets · routing · intra-cluster SG"]
+        S3_TF["s3.tf<br/>bucket hardening · SSE · lifecycle"]
+        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH/SSM/ICE · cloud-init"]
+        EFS_TF["efs.tf<br/>EFS · NFS SG · mount targets"]
+        IAM_TF["iam.tf<br/>IAM user · 4 scoped policies · credentials CSV"]
+        R53_TF["hosted_zone.tf<br/>public + private zones · NS delegation"]
+        ACM_TF["acm.tf<br/>wildcard ACM · DNS validation"]
+        JSON_TF["prereqs_json.tf<br/>&lt;prefix&gt;-csk-prereqs.json"]
+        COST_TF["cost_report.tf<br/>&lt;prefix&gt;-cost-report.txt"]
+        FILES["files/<br/>bastion bootstrap · operator IP · pricing lookup"]
     end
 
+    subgraph VPC["AWS VPC (create_vpc or existing_vpc_id)"]
+        direction TB
+
+        subgraph PublicTier["Public tier — optional<br/>(create_public_subnet = true)"]
+            IGW["Internet Gateway"]
+            PUB["Public subnet(s)"]
+            NAT["NAT Gateway + EIP"]
+            BASTION["Bastion EC2<br/>SSM · ICE · SSH · Caddy"]
+        end
+
+        subgraph PrivateTier["Private tier — always"]
+            PRIV["Private subnet(s)"]
+            INTRA_SG["Intra-cluster SG"]
+            WORKERS["CSK / CCF nodes<br/>(downstream installers)"]
+        end
+
+        subgraph OptionalAWS["Optional AWS services"]
+            EFS["EFS + mount targets"]
+            S3["S3 ccf-&lt;prefix&gt;-&lt;name&gt;"]
+            R53P["Route 53 public zone"]
+            R53V["Route 53 private zone"]
+            ACM["ACM wildcard cert"]
+        end
+    end
+
+    subgraph LocalOut["Local exports (gitignored)"]
+        PEM["&lt;prefix&gt;-bastion-ssh-key.pem"]
+        CSV["&lt;prefix&gt;-iam-credentials.csv"]
+        JSON["&lt;prefix&gt;-csk-prereqs.json"]
+        COST["&lt;prefix&gt;-cost-report.txt"]
+    end
+
+    Operator --> MK
+    MK --> WS
+    MK --> TFModule
     MAIN --> VPC
-    BASTION -.-> B
-    EFS -.-> PRIV
-    IAM -.-> W
-    R53 -.-> VPC
+    S3_TF -.-> S3
+    BASTION_TF -.-> BASTION
+    BASTION_TF -.-> PEM
+    EFS_TF -.-> EFS
+    IAM_TF -.-> CSV
+    IAM_TF -.-> S3
+    IAM_TF -.-> R53P
+    IAM_TF -.-> R53V
+    R53_TF -.-> R53P
+    R53_TF -.-> R53V
+    ACM_TF -.-> ACM
+    ACM_TF -.-> R53P
+    JSON_TF -.-> JSON
+    COST_TF -.-> COST
+    FILES -.-> BASTION_TF
+    FILES -.-> COST_TF
 
-    Internet --> PUB
-    PUB --> NAT --> PRIV
-    B --> W
+    Internet --> IGW
+    IGW --> PUB --> NAT --> PRIV
+    Operator -->|"SSM / ICE / SSH"| BASTION
+    BASTION --> WORKERS
     VPN --> PRIV
-    W --- EFS
+    WORKERS --- EFS
+    INTRA_SG -.-> WORKERS
+```
+
+### How to run — Makefile flow (recommended)
+
+One `PREFIX` = one `terraform.tfvars.<prefix>` file + one Terraform workspace + isolated state.
+
+```mermaid
+flowchart TD
+    START([Start]) --> HELP["make help"]
+    HELP --> INITCFG["make init-config PREFIX=&lt;name&gt;<br/>creates tfvars + workspace"]
+    INITCFG --> EDIT["Edit terraform.tfvars.&lt;name&gt;<br/>prefix · region · bastion · DNS · Owner"]
+    EDIT --> SHOW["make show-config PREFIX=&lt;name&gt;<br/>pre-flight checklist"]
+    SHOW --> PLAN["make plan PREFIX=&lt;name&gt;<br/>auto-select workspace"]
+    PLAN --> APPLY{"make apply PREFIX=&lt;name&gt;"}
+    APPLY --> OUT["Outputs + local files"]
+    OUT --> JSON["&lt;prefix&gt;-csk-prereqs.json"]
+    OUT --> COST["&lt;prefix&gt;-cost-report.txt"]
+    OUT --> BAST["bastion SSM / ICE / SSH outputs"]
+    JSON --> NEXT["csk-cluster-manager · ccf-install"]
+    BAST --> CONNECT["make ssm-bastion · ice-bastion · ssh-bastion"]
+```
+
+### How to run — direct Terraform flow
+
+Same isolation as Make: workspace name = prefix, var-file = `terraform.tfvars.<prefix>`.
+
+```mermaid
+flowchart TD
+    START([Start]) --> COPY["cp terraform.tfvars.sample<br/>terraform.tfvars.&lt;name&gt;"]
+    COPY --> EDIT["Edit tfvars"]
+    EDIT --> TINIT["terraform init"]
+    TINIT --> TWS{"Workspace exists?"}
+    TWS -->|no| TNEW["terraform workspace new &lt;name&gt;"]
+    TWS -->|yes| TSEL["terraform workspace select &lt;name&gt;"]
+    TNEW --> TPLAN["terraform plan -var-file=terraform.tfvars.&lt;name&gt;"]
+    TSEL --> TPLAN
+    TPLAN --> TAPPLY["terraform apply -var-file=terraform.tfvars.&lt;name&gt;"]
+    TAPPLY --> OUT["terraform output · local JSON · cost report"]
+    OUT --> NEXT["Downstream CSK / CCF installers"]
+```
+
+### End-to-end CSK / CCF workflow
+
+Where this module sits in the larger install path.
+
+```mermaid
+flowchart LR
+    A["1. This module<br/>terraform apply"] --> B["2. Local handoff<br/>csk-prereqs.json<br/>iam-credentials.csv"]
+    B --> C["3. Bastion ready<br/>SSM / ICE / SSH"]
+    C --> D["4. csk-cluster-manager"]
+    C --> E["4. ccf-install"]
+    D --> F["CSK clusters in private subnets"]
+    E --> G["CCF services + DNS scripts"]
+    F --> H["5. Optional scripts/<br/>ccf_dns · awc_dns · awc_ds"]
+    G --> H
 ```
 
 **Key relationships**
 
-- Private subnets are always created; NAT exists only when `create_public_subnet = true`.
-- Bastion sits in the first public subnet and carries both bastion + intra-cluster security groups.
-- EFS mount targets land in every private subnet when `create_efs = true`.
-- IAM policies scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, S3 to the created bucket.
+- **Private subnets** are always created; NAT exists only when `create_public_subnet = true`.
+- **Bastion** sits in the first public subnet, carries bastion + intra-cluster security groups, and supports **SSM**, **EC2 Instance Connect**, and **SSH**.
+- **EFS mount targets** land in every private subnet when `create_efs = true`.
+- **IAM policies** scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, S3 to the created bucket.
+- **Makefile** wraps Terraform: `PREFIX=<name>` selects `terraform.tfvars.<name>`, creates/selects workspace `<name>`, and runs plan/apply with the correct `-var-file`.
 
 <details>
 <summary><strong>Repository layout</strong> (click to expand)</summary>
