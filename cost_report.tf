@@ -32,15 +32,15 @@ locals {
   }
 
   cost_pricing_static = {
-    nat_gateway_hourly_usd       = 0.045
-    nat_data_per_gb_usd          = 0.045
-    gp3_per_gb_month_usd         = 0.08
-    efs_standard_per_gb_month    = 0.30
-    s3_standard_per_gb_month     = 0.023
-    route53_zone_per_month_usd   = 0.50
-    pricing_source               = "static-${var.cost_pricing_region}"
-    pricing_location             = var.cost_pricing_region
-    dynamic                      = false
+    nat_gateway_hourly_usd     = 0.045
+    nat_data_per_gb_usd        = 0.045
+    gp3_per_gb_month_usd       = 0.08
+    efs_standard_per_gb_month  = 0.30
+    s3_standard_per_gb_month   = 0.023
+    route53_zone_per_month_usd = 0.50
+    pricing_source             = "static-${var.cost_pricing_region}"
+    pricing_location           = var.cost_pricing_region
+    dynamic                    = false
   }
 
   cost_pricing_dynamic = var.write_cost_report && var.cost_use_dynamic_pricing ? {

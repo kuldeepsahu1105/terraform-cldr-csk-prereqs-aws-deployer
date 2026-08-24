@@ -13,12 +13,12 @@
 # limitations under the License.
 
 locals {
-  bastion_name           = "${var.prefix}-csk-bastion"
-  bastion_sg_name        = "${var.prefix}-csk-bastion-sg"
-  bastion_keypair_name   = "${var.prefix}-csk-bastion-keypair"
-  bastion_create_keypair = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
-  bastion_use_ssh        = var.create_bastion && !var.bastion_ssm_only
-  bastion_use_ssm        = var.create_bastion && var.bastion_enable_ssm
+  bastion_name               = "${var.prefix}-csk-bastion"
+  bastion_sg_name            = "${var.prefix}-csk-bastion-sg"
+  bastion_keypair_name       = "${var.prefix}-csk-bastion-keypair"
+  bastion_create_keypair     = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
+  bastion_use_ssh            = var.create_bastion && !var.bastion_ssm_only
+  bastion_use_ssm            = var.create_bastion && var.bastion_enable_ssm
   bastion_lookup_operator_ip = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 && var.bastion_operator_public_ip == ""
   bastion_operator_ip_cidr = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? [
     var.bastion_operator_public_ip != "" ? (
