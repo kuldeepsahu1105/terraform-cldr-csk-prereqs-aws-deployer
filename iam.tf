@@ -9,18 +9,27 @@ locals {
     "arn:aws:route53:::change/*",
   ]
 
-  iam_managed_name_patterns = concat(
+  # Role / instance-profile / EC2 Name tags: <prefix>-* (CSK/CCF workload naming).
+  iam_resource_name_patterns = concat(
     ["${var.prefix}-*"],
     var.iam_additional_name_patterns,
   )
 
+  # Customer-managed policy names include both workload and CCF guardrail patterns.
+  # Installers attach ccf-restricted-<prefix>-* policies to instance roles — not only <prefix>-*.
+  iam_policy_name_patterns = concat(
+    ["${var.prefix}-*"],
+    ["ccf-restricted-${var.prefix}-*"],
+    var.iam_additional_name_patterns,
+  )
+
   iam_csk_role_arns = [
-    for pattern in local.iam_managed_name_patterns :
+    for pattern in local.iam_resource_name_patterns :
     "arn:${data.aws_partition.current.partition}:iam::*:role/${pattern}"
   ]
 
   iam_csk_policy_arns = [
-    for pattern in local.iam_managed_name_patterns :
+    for pattern in local.iam_policy_name_patterns :
     "arn:${data.aws_partition.current.partition}:iam::*:policy/${pattern}"
   ]
 
@@ -30,7 +39,7 @@ locals {
   )
 
   iam_csk_instance_profile_arns = [
-    for pattern in local.iam_managed_name_patterns :
+    for pattern in local.iam_resource_name_patterns :
     "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${pattern}"
   ]
 
@@ -310,7 +319,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     condition {
       test     = "StringLike"
       variable = "iam:RoleName"
-      values   = local.iam_managed_name_patterns
+      values   = local.iam_resource_name_patterns
     }
   }
 
@@ -348,7 +357,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     condition {
       test     = "StringLike"
       variable = "iam:InstanceProfileName"
-      values   = local.iam_managed_name_patterns
+      values   = local.iam_resource_name_patterns
     }
   }
 
@@ -368,7 +377,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     condition {
       test     = "StringLike"
       variable = "iam:PolicyName"
-      values   = local.iam_managed_name_patterns
+      values   = local.iam_policy_name_patterns
     }
   }
 

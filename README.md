@@ -556,9 +556,9 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
-| Policies | EC2/ELB, IAM (`<prefix>-*`), Route 53, S3 — four scoped policies |
+| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — four scoped guardrail policies |
 
-The IAM policy includes an **`IAMReadOnly`** statement with `iam:GetInstanceProfile`, `iam:GetPolicy`, `iam:GetPolicyVersion`, `iam:GetRole`, `iam:GetRolePolicy`, and `iam:List*` (CSK/CCF read checks), plus scoped `iam:TagRole`, `iam:TagPolicy`, and `iam:TagInstanceProfile` for `{prefix}-*` resources. No manual console step is needed when `create_iam_policies = true`.
+The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The four module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
