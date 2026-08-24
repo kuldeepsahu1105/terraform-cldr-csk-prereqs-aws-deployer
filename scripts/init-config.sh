@@ -6,25 +6,35 @@ TF_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${TF_ROOT}/scripts/lib/common.sh"
 # shellcheck source=lib/ui.sh
 source "${TF_ROOT}/scripts/lib/ui.sh"
+# shellcheck source=lib/config_onboarding.sh
+source "${TF_ROOT}/scripts/lib/config_onboarding.sh"
 
-PREFIX="${PREFIX:-${1:-}}"
 SAMPLE="${TF_ROOT}/terraform.tfvars.sample"
-
 [[ -f "${SAMPLE}" ]] || die "Missing ${SAMPLE}"
 
-if [[ -z "${PREFIX}" ]]; then
-  read -r -p "PREFIX (4-10 chars, e.g. coetest): " PREFIX
+ui_brand
+ui_page_header "Environment setup" "Create or select terraform.tfvars.<PREFIX>" "prefix=${PREFIX:-<unset>}"
+
+prereqs_interactive_init_config
+cfg_rc=$?
+if [[ "${cfg_rc}" -eq 2 ]]; then
+  exit 0
 fi
+[[ "${cfg_rc}" -eq 0 ]] || exit 1
+
+PREFIX="${PREFIX:-${PREREQS_CHOSEN_PREFIX}}"
 [[ -n "${PREFIX}" ]] || die "PREFIX required"
 
 DEST="$(managed_tfvars_path "${PREFIX}")"
 if [[ -f "${DEST}" ]]; then
   ui_result warn "Already exists: ${DEST}"
+  ui_section "Current values"
+  prereqs_tfvars_summary "${DEST}"
   require_cmd terraform
   terraform_init_if_needed
   ensure_tf_workspace "${PREFIX}"
   ui_kv "workspace" "${PREFIX}"
-  ui_next "Edit it, then: make plan PREFIX=${PREFIX}"
+  ui_next "Edit ${DEST}, then: make show-config PREFIX=${PREFIX} && make plan PREFIX=${PREFIX}"
   exit 0
 fi
 
@@ -36,14 +46,10 @@ else
   printf '\nprefix     = "%s"\n' "${PREFIX}" >>"${DEST}"
 fi
 
-ui_brand
 ui_result ok "Created ${DEST}"
 ui_section "Edit before apply"
-ui_kv "prefix" "${PREFIX}"
-ui_kv "aws_region" "<your region>"
+prereqs_tfvars_summary "${DEST}"
 ui_kv "bastion_ssh_allowed_cidrs" "your public IP/32"
-ui_kv "parent_hosted_zone" "zone you control"
-ui_kv "tags.Owner" "team or owner"
 require_cmd terraform
 terraform_init_if_needed
 ensure_tf_workspace "${PREFIX}"
