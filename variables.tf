@@ -95,6 +95,12 @@ variable "private_subnets" {
   default     = []
 }
 
+variable "enable_private_subnet_internal_elb_tag" {
+  type        = bool
+  description = "Add kubernetes.io/role/internal-elb=1 to private subnets for internal load balancer placement."
+  default     = true
+}
+
 variable "private_route_table_name" {
   type        = string
   description = "Private Route Table name prefix"
@@ -346,7 +352,7 @@ variable "create_iam_user" {
 }
 
 variable "create_iam_policies" {
-  description = "Flag to determine if IAM policies should be created"
+  description = "Flag to determine if the five IAM policies should be created"
   type        = bool
   default     = false
 

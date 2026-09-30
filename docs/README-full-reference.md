@@ -54,7 +54,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `create_s3_bucket = true` | S3 bucket for cluster/CCF artifacts and backups |
 | `s3_bucket_advanced_features = true` | S3 versioning, SSE-S3 encryption, public access block, noncurrent-version lifecycle |
 | `create_iam_user = true` | Scoped IAM user with locally exported access keys |
-| `create_iam_policies = true` | Four CCF/CSK IAM policies attached to the IAM user |
+| `create_iam_policies = true` | Five CCF/CSK IAM policies attached to the IAM user |
 | `create_public_hosted_zone = true` | Delegated public Route 53 hosted zone |
 | `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
 | `create_parent_ns_delegation = true` | NS records in parent zone (same account, or cross-account via `parent_hosted_zone_role_arn`) |
@@ -76,7 +76,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | **S3 hardening** | `s3.tf` | Versioning, SSE-S3, public access block, lifecycle rules when `s3_bucket_advanced_features = true` |
 | **Bastion host** | `bastion.tf` | EC2 instance, TLS key generation, SSH/SSM access, operator IP lookup, cloud-init readiness probe |
 | **EFS storage** | `efs.tf` | Encrypted file system, NFS security group, mount targets in every private subnet |
-| **IAM user & policies** | `iam.tf` | Restricted IAM user, four scoped policies, local credentials CSV |
+| **IAM user & policies** | `iam.tf` | Restricted IAM user, five policies, local credentials CSV |
 | **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation (same or cross-account), private VPC-associated zone |
 | **ACM certificate** | `acm.tf` | Optional wildcard ACM cert with Route 53 DNS validation |
 | **Prerequisites JSON** | `prereqs_json.tf` | Local `<prefix>-csk-prereqs.json` for downstream CSK/CCF installers |
@@ -166,7 +166,7 @@ flowchart TB
         end
 
         subgraph PrivateTier["Private tier — always created"]
-            PRIV["Private subnet(s)"]
+            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
             INTRA_SG["Intra-cluster security group<br/>self-referencing ingress"]
             WORKERS["CSK / CCF worker nodes<br/>(downstream installers)"]
         end
@@ -203,11 +203,11 @@ flowchart TB
 
 ### Resource relationships
 
-- **Private subnets** are always created. The `kubernetes.io/role/internal-elb=1` tag is no longer applied by default (optional via `private_subnets[].tags` if needed).
+- **Private subnets** are always created and tagged `kubernetes.io/role/internal-elb=1` by default for internal load balancer placement. Set `enable_private_subnet_internal_elb_tag = false` to disable the tag.
 - **NAT Gateways** are created only when `create_public_subnet = true`, one per public subnet. Private route tables receive a default route via NAT when NAT Gateways exist.
 - **Bastion** is placed in the first public subnet, carries both the bastion SSH security group and the intra-cluster security group, and can reach private cluster nodes directly.
 - **EFS mount targets** are created in every private subnet when `create_efs = true`.
-- **IAM policies** scope EC2/ELB operations to the created VPC, IAM operations to `{prefix}-*` roles/policies, Route 53 to the created or referenced zones, and S3 to the created bucket.
+- **IAM policies** scope EC2/ELB operations to the created VPC, IAM operations to `{prefix}-*` roles/policies, Route 53 to the created or referenced zones, and S3 to the created bucket; Glue catalog reads are not prefix-scoped.
 
 ---
 
@@ -334,6 +334,7 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 | `create_public_subnet = false` | No IGW, NAT, or public subnets; private subnets only | Resource count |
 | `create_public_subnet = false` | Private route tables have **no** default `0.0.0.0/0` route (VPN/DirectConnect routing assumed) | Logic |
 | Private subnets | **Always created** (regardless of `create_vpc` or `create_public_subnet`) | Resource for_each |
+| `enable_private_subnet_internal_elb_tag = true` | Adds `kubernetes.io/role/internal-elb=1` to every private subnet | Conditional tag merge |
 
 ### Bastion
 
@@ -362,7 +363,7 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 |---|---|---|
 | `create_iam_user = true` | IAM user + local `<prefix>-iam-credentials.csv` created | Resource count |
 | `create_iam_policies = true` | `create_iam_user = true` **required** | Variable validation |
-| `create_iam_policies = true` | Four scoped policies created | Resource count |
+| `create_iam_policies = true` | Five policies created | Resource count |
 | `create_iam_user = true` + `create_iam_policies = true` | Policies **attached** to user | Resource count |
 | `create_public_hosted_zone = false` | Route 53 IAM policy uses `existing_public_hosted_zone_id` | Logic |
 | `create_private_hosted_zone = false` | Route 53 IAM policy uses `existing_private_hosted_zone_id` | Logic |
@@ -534,6 +535,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `private_subnets` | `list(object)` | Single `/24` in first AZ | Private subnet definitions (`name`, `cidr`, `az`, `tags`) |
+| `enable_private_subnet_internal_elb_tag` | `bool` | `true` | Add `kubernetes.io/role/internal-elb=1` to private subnets |
 | `private_subnet_name` | `string` | `<prefix>-csk-private` | Name prefix when auto-generating private subnets |
 | `private_route_table_name` | `string` | `<prefix>-csk-private` | Private route table name prefix |
 | `security_group_intra_name` | `string` | `<prefix>-csk-intra` | Intra-cluster security group name |
@@ -591,7 +593,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `create_iam_user` | `bool` | `false` | Create IAM user `<prefix>-csk-ccf-awc-restricted` and export credentials CSV |
-| `create_iam_policies` | `bool` | `false` | Create and attach four scoped IAM policies to the user |
+| `create_iam_policies` | `bool` | `false` | Create and attach five IAM policies to the user |
 | `iam_additional_name_patterns` | `list(string)` | `[]` | Extra wildcard name patterns beyond the default `<prefix>-*` |
 
 ### EFS *(optional)*
@@ -636,7 +638,7 @@ All outputs are always defined. When a feature is disabled, string outputs are `
 | `s3_bucket_name` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket name (`ccf-<prefix>-<name>`) |
 | `s3_bucket_arn` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket ARN |
 | `iam_user_name` | `create_iam_user = true` | Restricted IAM user name (`<prefix>-csk-ccf-awc-restricted`) |
-| `iam_policy_names` | `create_iam_policies = true` | Map of EC2, IAM, Route 53, and S3 policy names |
+| `iam_policy_names` | `create_iam_policies = true` | Map of EC2, Glue, IAM, Route 53, and S3 policy names |
 | `route53_public_zone` | `create_public_hosted_zone = true` | `{ id, name }` for the public zone; `null` when disabled |
 | `route53_public_zone_name_servers` | `create_public_hosted_zone = true` | Name servers for manual NS delegation; empty list when disabled |
 | `route53_private_zone` | `create_private_hosted_zone = true` | `{ id, name }` for the private zone; `null` when disabled |
@@ -670,6 +672,7 @@ csk_prereqs_json_file = "./coepse-csk-prereqs.json"
 efs_id = "fs-0abc1234567890def"
 iam_policy_names = tomap({
   "ccf_restricted_ec2" = "ccf-restricted-coepse-ec2-policy"
+  "ccf_restricted_glue" = "ccf-restricted-coepse-glue-policy"
   "ccf_restricted_iam" = "ccf-restricted-coepse-iam-policy"
   "ccf_restricted_route53" = "ccf-restricted-coepse-route53-policy"
   "ccf_restricted_s3" = "ccf-restricted-coepse-s3-policy"
@@ -868,6 +871,7 @@ When `create_iam_user = true` and `create_iam_policies = true`, the module creat
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
 | EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
+| Glue policy | `ccf-restricted-<prefix>-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
 | IAM policy | `ccf-restricted-<prefix>-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
 | Route 53 policy | `ccf-restricted-<prefix>-route53-policy` — change records in created or referenced hosted zones |
 | S3 policy | `ccf-restricted-<prefix>-s3-policy` — list/read/write/delete on the created S3 bucket |

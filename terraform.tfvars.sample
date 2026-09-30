@@ -20,10 +20,11 @@ create_vpc        = true
 vpc_cidr = "10.0.0.0/16"   # Used only when create_vpc = true
 
 # ------- Private Network infrastructure -------
-# Private subnets no longer receive kubernetes.io/role/internal-elb=1 by
-# default (not required for current AWS Load Balancer Controller versions).
-# Add via private_subnets[].tags if your environment still needs it.
+# Private subnets automatically receive kubernetes.io/role/internal-elb=1
+# for AWS Load Balancer Controller internal load balancer placement. Set
+# enable_private_subnet_internal_elb_tag = false to disable it.
 # They must be reachable from the cluster operator via VPN or AWS DirectConnect.
+enable_private_subnet_internal_elb_tag = true
 #
 # By default a single /24 subnet is created in the first available AZ.
 # Override below to specify multiple subnets across AZs (recommended for HA).

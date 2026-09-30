@@ -140,9 +140,7 @@ resource "aws_nat_gateway" "csk" {
 }
 
 # Private Subnets
-# Previously tagged with kubernetes.io/role/internal-elb=1 for AWS Load
-# Balancer Controller internal ELB placement; no longer required — tag
-# left commented below for optional use.
+# Tagged by default for AWS Load Balancer Controller internal load balancer placement.
 resource "aws_subnet" "csk_private" {
   for_each = { for idx, subnet in local.private_subnets : idx => subnet }
 
@@ -156,8 +154,10 @@ resource "aws_subnet" "csk_private" {
     each.value.tags,
     {
       Name = each.value.name
-      # "kubernetes.io/role/internal-elb" = "1"
-    }
+    },
+    var.enable_private_subnet_internal_elb_tag ? {
+      "kubernetes.io/role/internal-elb" = "1"
+    } : {}
   )
 }
 

@@ -151,7 +151,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 **Always**
 
 - VPC (new) **or** lookup of `existing_vpc_id`
-- Private subnets (optionally tag `kubernetes.io/role/internal-elb=1` via `private_subnets[].tags` if your LB controller requires it)
+- Private subnets tagged `kubernetes.io/role/internal-elb=1` by default for internal load balancer placement (disable with `enable_private_subnet_internal_elb_tag = false`)
 - Private route tables
 - Intra-cluster security group (self-referencing pod/node traffic)
 
@@ -222,7 +222,7 @@ flowchart TB
         end
 
         subgraph PrivateTier["Private tier — always"]
-            PRIV["Private subnet(s)"]
+            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
             INTRA_SG["Intra-cluster SG"]
             WORKERS["CSK / CCF nodes<br/>(downstream installers)"]
         end
@@ -330,10 +330,10 @@ flowchart LR
 
 **Key relationships**
 
-- **Private subnets** are always created; NAT exists only when `create_public_subnet = true`.
+- **Private subnets** are always created and tagged `kubernetes.io/role/internal-elb=1` by default; set `enable_private_subnet_internal_elb_tag = false` to disable the tag. NAT exists only when `create_public_subnet = true`.
 - **Bastion** sits in the first public subnet, carries bastion + intra-cluster security groups, and supports **SSM**, **EC2 Instance Connect**, and **SSH**.
 - **EFS mount targets** land in every private subnet when `create_efs = true`.
-- **IAM policies** scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, S3 to the created bucket.
+- **IAM policies** scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, and S3 to the created bucket; Glue catalog reads are not prefix-scoped.
 - **Makefile** wraps Terraform: `PREFIX=<name>` selects `terraform.tfvars.<name>`, creates/selects workspace `<name>`, and runs plan/apply with the correct `-var-file`.
 
 <details>
@@ -556,9 +556,9 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
-| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — four scoped guardrail policies |
+| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3, and account-wide Glue catalog read access — five guardrail policies |
 
-The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The four module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
+The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The Glue policy grants read-only catalog actions, including `glue:GetDatabases`, against all Glue resources without a prefix condition. The five module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
@@ -746,6 +746,7 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | `vpc_cidr` | `10.0.0.0/16` | New VPC CIDR only |
 | `vpc_name` | `<prefix>-csk-vpc` | New VPC name |
 | `private_subnets` | auto `/24` | List of `{ name, cidr, az, tags }` |
+| `enable_private_subnet_internal_elb_tag` | `true` | Add `kubernetes.io/role/internal-elb=1` to private subnets |
 | `create_public_subnet` | `false` | Public tier + NAT |
 | `public_subnets` | auto `/24` | Public subnet definitions |
 
@@ -771,7 +772,7 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | `s3_bucket_name` | `""` | Suffix → `ccf-<prefix>-<name>` |
 | `s3_bucket_advanced_features` | `false` | Versioning, SSE, lifecycle |
 | `create_iam_user` | `false` | Restricted deployer user |
-| `create_iam_policies` | `false` | Four scoped policies |
+| `create_iam_policies` | `false` | Five policies, including unscoped Glue catalog reads |
 | `create_efs` | `false` | Shared NFS storage |
 | `parent_hosted_zone` | `clouderapartners.click` | Parent domain |
 | `create_public_hosted_zone` | `true` | Public child zone |

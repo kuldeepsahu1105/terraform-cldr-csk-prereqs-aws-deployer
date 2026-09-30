@@ -46,6 +46,7 @@ locals {
   vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${local.vpc_id}"
 
   iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
+  iam_policy_glue_name    = "ccf-restricted-${var.prefix}-glue-policy"
   iam_policy_iam_name     = "ccf-restricted-${var.prefix}-iam-policy"
   iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
   iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
@@ -427,6 +428,36 @@ resource "aws_iam_policy" "ccf_restricted_iam" {
   })
 }
 
+data "aws_iam_policy_document" "ccf_restricted_glue" {
+  count = var.create_iam_policies ? 1 : 0
+
+  statement {
+    sid    = "GlueCatalogReadOnly"
+    effect = "Allow"
+
+    actions = [
+      "glue:BatchGet*",
+      "glue:Get*",
+      "glue:List*",
+      "glue:QuerySchemaVersionMetadata",
+      "glue:SearchTables",
+    ]
+
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "ccf_restricted_glue" {
+  count = var.create_iam_policies ? 1 : 0
+
+  name   = local.iam_policy_glue_name
+  policy = data.aws_iam_policy_document.ccf_restricted_glue[0].json
+
+  tags = merge(local.common_tags, {
+    Name = local.iam_policy_glue_name
+  })
+}
+
 data "aws_iam_policy_document" "ccf_restricted_route53" {
   count = var.create_iam_policies ? 1 : 0
 
@@ -545,4 +576,11 @@ resource "aws_iam_user_policy_attachment" "ccf_restricted_iam" {
 
   user       = aws_iam_user.restricted[0].name
   policy_arn = aws_iam_policy.ccf_restricted_iam[0].arn
+}
+
+resource "aws_iam_user_policy_attachment" "ccf_restricted_glue" {
+  count = var.create_iam_user && var.create_iam_policies ? 1 : 0
+
+  user       = aws_iam_user.restricted[0].name
+  policy_arn = aws_iam_policy.ccf_restricted_glue[0].arn
 }
