@@ -34,6 +34,7 @@ locals {
   cost_pricing_static = {
     nat_gateway_hourly_usd     = 0.045
     nat_data_per_gb_usd        = 0.045
+    public_ipv4_hourly_usd     = 0.005
     gp3_per_gb_month_usd       = 0.08
     efs_standard_per_gb_month  = 0.30
     s3_standard_per_gb_month   = 0.023
@@ -46,6 +47,7 @@ locals {
   cost_pricing_dynamic = var.write_cost_report && var.cost_use_dynamic_pricing ? {
     nat_gateway_hourly_usd     = tonumber(data.external.cost_pricing[0].result.nat_hourly_usd)
     nat_data_per_gb_usd        = tonumber(data.external.cost_pricing[0].result.nat_data_per_gb_usd)
+    public_ipv4_hourly_usd     = tonumber(data.external.cost_pricing[0].result.public_ipv4_hourly_usd)
     gp3_per_gb_month_usd       = tonumber(data.external.cost_pricing[0].result.gp3_per_gb_month_usd)
     efs_standard_per_gb_month  = tonumber(data.external.cost_pricing[0].result.efs_per_gb_month_usd)
     s3_standard_per_gb_month   = tonumber(data.external.cost_pricing[0].result.s3_per_gb_month_usd)
@@ -59,6 +61,7 @@ locals {
   cost_pricing = local.cost_pricing_dynamic != null ? {
     nat_gateway_hourly_usd     = local.cost_pricing_dynamic.nat_gateway_hourly_usd
     nat_data_per_gb_usd        = local.cost_pricing_dynamic.nat_data_per_gb_usd
+    public_ipv4_hourly_usd     = local.cost_pricing_dynamic.public_ipv4_hourly_usd
     gp3_per_gb_month_usd       = local.cost_pricing_dynamic.gp3_per_gb_month_usd
     efs_standard_per_gb_month  = local.cost_pricing_dynamic.efs_standard_per_gb_month
     s3_standard_per_gb_month   = local.cost_pricing_dynamic.s3_standard_per_gb_month
@@ -69,6 +72,9 @@ locals {
   } : local.cost_pricing_static
 
   cost_nat_count = var.create_public_subnet ? length(local.public_subnets) : 0
+  cost_public_ipv4_count = local.cost_nat_count + (
+    var.create_bastion ? 1 : 0
+  )
 
   cost_bastion_compute_hourly = var.create_bastion ? (
     local.cost_pricing_dynamic != null ? local.cost_pricing_dynamic.ec2_hourly_usd : lookup(
@@ -102,6 +108,13 @@ locals {
       hourly    = 0
       monthly   = local.cost_nat_count * var.cost_assumed_nat_data_gb_month * local.cost_pricing.nat_data_per_gb_usd
     }] : [],
+    local.cost_public_ipv4_count > 0 ? [{
+      component = "Public IPv4 addresses"
+      detail    = format("%d in-use address(es) @ $%.4f/hr each (%d NAT EIP(s), %d bastion IP)", local.cost_public_ipv4_count, local.cost_pricing.public_ipv4_hourly_usd, local.cost_nat_count, var.create_bastion ? 1 : 0)
+      basis     = "hourly"
+      hourly    = local.cost_public_ipv4_count * local.cost_pricing.public_ipv4_hourly_usd
+      monthly   = 0
+    }] : [],
     var.create_bastion ? [{
       component = "Bastion EC2"
       detail    = "1 x ${var.bastion_instance_type} on-demand Linux"
@@ -132,14 +145,14 @@ locals {
     }] : [],
     var.create_public_hosted_zone ? [{
       component = "Route 53 public hosted zone"
-      detail    = "${var.prefix}.${var.parent_hosted_zone}"
+      detail    = "${var.prefix}.${var.parent_hosted_zone} (first 25 hosted zones tier; DNS queries excluded)"
       basis     = "monthly"
       hourly    = 0
       monthly   = local.cost_pricing.route53_zone_per_month_usd
     }] : [],
     var.create_private_hosted_zone ? [{
       component = "Route 53 private hosted zone"
-      detail    = "${var.prefix}.${var.parent_hosted_zone} (VPC-associated)"
+      detail    = "${var.prefix}.${var.parent_hosted_zone} (VPC-associated; private DNS queries included)"
       basis     = "monthly"
       hourly    = 0
       monthly   = local.cost_pricing.route53_zone_per_month_usd
@@ -200,7 +213,8 @@ locals {
       "DISCLAIMER",
       "----------",
       "This is an estimate only. Actual AWS charges depend on usage, data transfer,",
-      "API calls, tax, and regional pricing. Use AWS Cost Explorer for billed amounts.",
+      "API calls, public Route 53 DNS queries, tax, and regional pricing.",
+      "Use AWS Cost Explorer for billed amounts.",
       "",
       "Assumptions",
       "-----------",
@@ -234,7 +248,8 @@ locals {
       "---------------------------------------------",
       format("%-28s  %10s  %10s  %10s  %10s", "TOTAL", format("$%.4f", local.cost_total_hourly), format("$%.2f", local.cost_total_daily), format("$%.2f", local.cost_total_weekly), format("$%.2f", local.cost_total_monthly)),
       "",
-      "Not included: CSK/CCF worker nodes, ELBs, data transfer out to internet,",
+      "Not included: CSK/CCF worker nodes, ELBs, public Route 53 DNS queries,",
+      "S3 requests, EFS optional throughput/data access, EC2 CPU credits, internet data transfer,",
       "CloudWatch, SSM sessions beyond free tier, or resources created by downstream installers.",
     ],
   )

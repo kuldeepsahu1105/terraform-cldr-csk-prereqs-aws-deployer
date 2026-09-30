@@ -609,14 +609,15 @@ Default: **on** (`write_csk_prereqs_json = true`).
 
 ## Cost estimate report
 
-Default: **on** (`write_cost_report = true`). Writes `<prefix>-cost-report.txt` with hourly/daily/weekly/monthly estimates for NAT, bastion, EFS, S3, and Route 53 resources **this module** creates.
+Default: **on** (`write_cost_report = true`). Writes `<prefix>-cost-report.txt` with hourly/daily/weekly/monthly estimates for NAT, public IPv4 addresses, bastion, EFS, S3, and Route 53 resources **this module** creates.
 
 ```bash
 cat $(terraform output -raw cost_report_file)
 ```
 
-- Dynamic pricing (`cost_use_dynamic_pricing = true`, default): AWS Price List API for `aws_region` — requires AWS CLI + jq at plan/apply.
-- Does **not** include CSK/CCF worker nodes, load balancers, or downstream resources — use AWS Cost Explorer for actual bills.
+- Dynamic pricing (`cost_use_dynamic_pricing = true`, default): exact AWS Price List usage dimensions for `aws_region` — requires AWS CLI + jq at plan/apply.
+- VPCs, subnets, route tables, internet gateways, security groups, IAM resources, EFS mount targets, and public ACM certificates have no direct charge. In-use public IPv4 addresses are charged and included.
+- Does **not** include CSK/CCF worker nodes, load balancers, public Route 53 DNS queries, S3 requests, optional EFS throughput/data access, CPU credits, internet data transfer, or downstream resources — use AWS Cost Explorer for actual bills.
 
 Tune assumptions: `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, `cost_assumed_s3_storage_gb`.
 

@@ -1075,11 +1075,11 @@ The report includes per-component and **total** estimates for:
 | **Per week** | Hourly × 168 |
 | **Per month** | Hourly × 730, or direct monthly fees (Route 53, EFS, S3, EBS) |
 
-**Components estimated** (when enabled): NAT Gateway (+ assumed data processing), bastion EC2 and root EBS, EFS storage, S3 storage, Route 53 hosted zones. VPC, IAM, and ACM public certs are shown as $0.
+**Components estimated** (when enabled): NAT Gateway (+ assumed data processing), in-use public IPv4 addresses for NAT EIPs and the bastion, bastion EC2 and root EBS, EFS Standard storage, S3 Standard storage, and Route 53 hosted zones at the first-25-zones tier. VPC, subnets, route tables, internet gateways, security groups, IAM resources, EFS mount targets, and ACM public certificates have no direct charge.
 
-**Not included:** CSK/CCF worker nodes, load balancers, internet data transfer out, CloudWatch, or resources created by downstream installers.
+**Not included:** CSK/CCF worker nodes, load balancers, public Route 53 DNS queries, S3 requests, optional EFS throughput/data access, EC2 CPU credits, internet data transfer, CloudWatch, or resources created by downstream installers.
 
-Pricing uses **AWS Price List API** rates for `var.aws_region` when `cost_use_dynamic_pricing = true` (default). Requires **AWS CLI** and **jq** at plan/apply time; falls back to static us-east-1 estimates if lookup fails or the region is unmapped. Set `cost_use_dynamic_pricing = false` to use static prices only (no API call).
+Pricing uses exact **AWS Price List API** usage types, units, and first-tier ranges for `var.aws_region` when `cost_use_dynamic_pricing = true` (default). This excludes similarly named products such as NAT Gateway Provisioned Bandwidth. It requires **AWS CLI** and **jq** at plan/apply time and falls back to static us-east-1 estimates if lookup fails. Set `cost_use_dynamic_pricing = false` to use static prices only (no API call).
 
 Adjust storage/data assumptions via `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, and `cost_assumed_s3_storage_gb`. This is an estimate only — use **AWS Cost Explorer** for actual billed amounts.
 
