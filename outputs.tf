@@ -105,7 +105,7 @@ output "bastion_ssm_connect_command" {
 
 output "bastion_ice_connect_command" {
   value = local.bastion_use_ssh ? (
-    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type standard"
+    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type direct"
   ) : ""
   description = "Connect to the bastion via EC2 Instance Connect (no local PEM; requires operator ec2-instance-connect:SendSSHPublicKey)"
 }
