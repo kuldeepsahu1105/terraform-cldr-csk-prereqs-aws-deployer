@@ -329,7 +329,7 @@ variable "create_s3_bucket" {
 }
 
 variable "s3_bucket_name" {
-  description = "The name of the S3 bucket to be created. Leave empty if no bucket is required."
+  description = "S3 bucket name suffix when create_s3_bucket is true. Final bucket name is lower(<prefix>-<s3_bucket_name>), e.g. e2etest-ccf-artifacts."
   type        = string
   default     = ""
 }

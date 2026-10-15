@@ -110,7 +110,7 @@ cost_use_dynamic_pricing = true      # Query AWS Price List API for var.aws_regi
 # ------- S3 + IAM (optional) -------
 
 create_s3_bucket            = true
-s3_bucket_name              = "ccf-artifacts"   # Final bucket name: ccf-<prefix>-<name>
+s3_bucket_name              = "ccf-artifacts"   # Final bucket name: <prefix>-<name> (e.g. e2etest-ccf-artifacts)
 s3_bucket_advanced_features = false              # Versioning, SSE, public access block, lifecycle
 
 create_iam_user     = true

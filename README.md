@@ -162,7 +162,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_public_subnet` | IGW, public subnets, NAT Gateways, EIPs |
 | `create_bastion` | Ubuntu 24.04 EC2 jump host, SSH key (optional), SSM profile |
 | `create_efs` | Encrypted EFS + mount targets in every private subnet |
-| `create_s3_bucket` | `ccf-<prefix>-<name>` bucket for artifacts/backups |
+| `create_s3_bucket` | `<prefix>-<name>` S3 bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
 | `create_iam_user` + `create_iam_policies` | Scoped IAM user + 4 CCF/CSK policies + local credentials CSV |
 | `create_public_hosted_zone` | Public Route 53 zone `<prefix>.<parent>` |
@@ -229,7 +229,7 @@ flowchart TB
 
         subgraph OptionalAWS["Optional AWS services"]
             EFS["EFS + mount targets"]
-            S3["S3 ccf-&lt;prefix&gt;-&lt;name&gt;"]
+            S3["S3 &lt;prefix&gt;-&lt;name&gt;"]
             R53P["Route 53 public zone"]
             R53V["Route 53 private zone"]
             ACM["ACM wildcard cert"]
@@ -469,7 +469,7 @@ efs_id = "fs-0abc1234567890def"
 iam_user_name = "coepse-csk-ccf-awc-restricted"
 private_subnets = [{ "id" = "subnet-0abc...", "name" = "coepse-csk-private-01" }]
 route53_public_zone = { "id" = "Z0EXAMPLEPUBLIC01", "name" = "coepse.clouderapartners.click" }
-s3_bucket_name = "ccf-coepse-ccf-artifacts"
+s3_bucket_name = "coepse-ccf-artifacts"
 vpc_id = "vpc-0abc1234567890def"
 vpc_cidr = "10.0.0.0/16"
 ```
@@ -556,9 +556,11 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
-| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3, and account-wide Glue catalog read access — five guardrail policies |
+| Policies | EC2/ELB, IAM (all `<prefix>-*`), Route 53, S3, and account-wide Glue catalog read — five guardrail policies |
 
-The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The Glue policy grants read-only catalog actions, including `glue:GetDatabases`, against all Glue resources without a prefix condition. The five module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
+The IAM policy scopes **roles, instance profiles, and customer-managed policy names** to `<prefix>-*`. Guardrail policies use the same prefix (e.g. `<prefix>-restricted-ec2-policy`) and are attached to the user by Terraform. The Glue policy grants read-only catalog actions, including `glue:GetDatabases`, against all Glue resources without a prefix condition.
+
+> **Apply note:** Upgrading replaces renamed resources in AWS: IAM guardrail policies (`ccf-restricted-<prefix>-*` → `<prefix>-restricted-*-policy`) and S3 buckets (`ccf-<prefix>-<name>` → `<prefix>-<name>`). Run `terraform apply`, then migrate data or update downstream references to the new bucket and policy names.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
@@ -694,7 +696,7 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 
 | When | Then |
 |---|---|
-| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `ccf-<prefix>-<name>` |
+| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `<prefix>-<name>` |
 | `s3_bucket_advanced_features = true` | S3 bucket must exist |
 | `create_iam_policies = true` | `create_iam_user = true` |
 | `create_parent_ns_delegation = true` | `create_public_hosted_zone = true` |
@@ -770,7 +772,7 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | Variable | Default | Description |
 |---|---|---|
 | `create_s3_bucket` | `false` | Artifact bucket |
-| `s3_bucket_name` | `""` | Suffix → `ccf-<prefix>-<name>` |
+| `s3_bucket_name` | `""` | Suffix → `<prefix>-<name>` |
 | `s3_bucket_advanced_features` | `false` | Versioning, SSE, lifecycle |
 | `create_iam_user` | `false` | Restricted deployer user |
 | `create_iam_policies` | `false` | Five policies, including unscoped Glue catalog reads |

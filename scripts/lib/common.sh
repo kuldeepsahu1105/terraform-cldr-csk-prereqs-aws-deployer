@@ -72,7 +72,21 @@ resolve_tfvars() {
 
   if [[ -n "${prefix}" ]]; then
     managed="$(managed_tfvars_path "${prefix}")"
-    [[ -f "${managed}" ]] || die "Missing ${managed} — run: make init-config PREFIX=${prefix}"
+    if [[ ! -f "${managed}" ]]; then
+      local e2e="" candidate
+      for candidate in \
+        "${AWC_E2E_ROOT:-}/config/terraform.tfvars.${prefix}" \
+        "${HOME}/cldr-awc-e2e-automation/config/terraform.tfvars.${prefix}"; do
+        [[ -f "${candidate}" ]] && e2e="${candidate}" && break
+      done
+      if [[ -n "${e2e}" ]]; then
+        die "Missing ${managed} — copy from e2e automation:
+  cp \"${e2e}\" \"${managed}\"
+Or skip a second copy and run from e2e repo:
+  cd \"$(dirname "$(dirname "${e2e}")")\" && make prereqs-apply PREFIX=${prefix}"
+      fi
+      die "Missing ${managed} — run: make init-config PREFIX=${prefix}"
+    fi
     echo "${managed}"
     return 0
   fi

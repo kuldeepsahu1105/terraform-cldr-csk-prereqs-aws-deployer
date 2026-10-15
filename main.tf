@@ -50,7 +50,7 @@ locals {
     tags = {}
   }])
 
-  s3_bucket_full_name = var.s3_bucket_name != "" ? lower("ccf-${var.prefix}-${var.s3_bucket_name}") : ""
+  s3_bucket_full_name = var.s3_bucket_name != "" ? lower("${var.prefix}-${var.s3_bucket_name}") : ""
   iam_user_name       = "${var.prefix}-csk-ccf-awc-restricted"
   efs_name            = "${var.prefix}-ccf-awc-efs"
   common_tags         = merge({ Owner = var.owner }, var.tags)

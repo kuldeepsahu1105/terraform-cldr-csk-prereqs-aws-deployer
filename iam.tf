@@ -9,17 +9,9 @@ locals {
     "arn:aws:route53:::change/*",
   ]
 
-  # Role / instance-profile / EC2 Name tags: <prefix>-* (CSK/CCF workload naming).
+  # Roles, instance profiles, EC2 Name tags, and customer-managed policy names: <prefix>-*.
   iam_resource_name_patterns = concat(
     ["${var.prefix}-*"],
-    var.iam_additional_name_patterns,
-  )
-
-  # Customer-managed policy names include both workload and CCF guardrail patterns.
-  # Installers attach ccf-restricted-<prefix>-* policies to instance roles — not only <prefix>-*.
-  iam_policy_name_patterns = concat(
-    ["${var.prefix}-*"],
-    ["ccf-restricted-${var.prefix}-*"],
     var.iam_additional_name_patterns,
   )
 
@@ -29,7 +21,7 @@ locals {
   ]
 
   iam_csk_policy_arns = [
-    for pattern in local.iam_policy_name_patterns :
+    for pattern in local.iam_resource_name_patterns :
     "arn:${data.aws_partition.current.partition}:iam::*:policy/${pattern}"
   ]
 
@@ -45,11 +37,11 @@ locals {
 
   vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${local.vpc_id}"
 
-  iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
-  iam_policy_glue_name    = "ccf-restricted-${var.prefix}-glue-policy"
-  iam_policy_iam_name     = "ccf-restricted-${var.prefix}-iam-policy"
-  iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
-  iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
+  iam_policy_ec2_name     = "${var.prefix}-restricted-ec2-policy"
+  iam_policy_glue_name    = "${var.prefix}-restricted-glue-policy"
+  iam_policy_iam_name     = "${var.prefix}-restricted-iam-policy"
+  iam_policy_route53_name = "${var.prefix}-restricted-route53-policy"
+  iam_policy_s3_name      = "${var.prefix}-restricted-s3-policy"
 
   # TerminateInstances uses resource tags, not ec2:Vpc, for authorization context.
   ec2_instance_name_tag_patterns = concat(
@@ -378,7 +370,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     condition {
       test     = "StringLike"
       variable = "iam:PolicyName"
-      values   = local.iam_policy_name_patterns
+      values   = local.iam_resource_name_patterns
     }
   }
 

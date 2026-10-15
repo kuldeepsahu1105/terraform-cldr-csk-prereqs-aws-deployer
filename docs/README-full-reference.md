@@ -173,7 +173,7 @@ flowchart TB
 
         subgraph OptionalServices["Optional services"]
             EFS["EFS + mount targets<br/>(create_efs = true)"]
-            S3["S3 bucket ccf-{prefix}-{name}<br/>(create_s3_bucket = true)"]
+            S3["S3 bucket {prefix}-{name}<br/>(create_s3_bucket = true)"]
             R53P["Public hosted zone<br/>{prefix}.{parent}"]
             R53V["Private hosted zone<br/>VPC-associated"]
         end
@@ -354,7 +354,7 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 | When | Then | Enforced by |
 |---|---|---|
 | `create_s3_bucket = true` | `s3_bucket_name` **must be non-empty** | Variable validation |
-| `create_s3_bucket = true` + `s3_bucket_name != ""` | Bucket created as `ccf-<prefix>-<s3_bucket_name>` | Resource count |
+| `create_s3_bucket = true` + `s3_bucket_name != ""` | Bucket created as `<prefix>-<s3_bucket_name>` | Resource count |
 | `s3_bucket_advanced_features = true` | `create_s3_bucket = true` and `s3_bucket_name` **required** | Variable validation |
 
 ### IAM
@@ -585,7 +585,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `create_s3_bucket` | `bool` | `false` | Create an S3 bucket for cluster/CCF backups |
-| `s3_bucket_name` | `string` | `""` | Bucket suffix; **must be non-empty** for bucket creation. Final name: `ccf-<prefix>-<name>` |
+| `s3_bucket_name` | `string` | `""` | Bucket suffix; **must be non-empty** for bucket creation. Final name: `<prefix>-<name>` |
 | `s3_bucket_advanced_features` | `bool` | `false` | Hardening features; only applies when `create_s3_bucket = true` and `s3_bucket_name` is set |
 
 ### IAM *(optional)*
@@ -635,7 +635,7 @@ All outputs are always defined. When a feature is disabled, string outputs are `
 | `bastion_ssm_connect_command` | `create_bastion = true` and `bastion_enable_ssm = true` | Ready-to-run SSM Session Manager command |
 | `bastion_allowed_cidrs` | `create_bastion = true` and not `bastion_ssm_only` | Effective SSH/HTTPS allowed CIDRs (includes operator IP when enabled) |
 | `efs_id` | `create_efs = true` | EFS file system ID |
-| `s3_bucket_name` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket name (`ccf-<prefix>-<name>`) |
+| `s3_bucket_name` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket name (`<prefix>-<name>`) |
 | `s3_bucket_arn` | `create_s3_bucket = true` and `s3_bucket_name` set | S3 bucket ARN |
 | `iam_user_name` | `create_iam_user = true` | Restricted IAM user name (`<prefix>-csk-ccf-awc-restricted`) |
 | `iam_policy_names` | `create_iam_policies = true` | Map of EC2, Glue, IAM, Route 53, and S3 policy names |
@@ -671,11 +671,11 @@ cost_report_file = "./coepse-cost-report.txt"
 csk_prereqs_json_file = "./coepse-csk-prereqs.json"
 efs_id = "fs-0abc1234567890def"
 iam_policy_names = tomap({
-  "ccf_restricted_ec2" = "ccf-restricted-coepse-ec2-policy"
-  "ccf_restricted_glue" = "ccf-restricted-coepse-glue-policy"
-  "ccf_restricted_iam" = "ccf-restricted-coepse-iam-policy"
-  "ccf_restricted_route53" = "ccf-restricted-coepse-route53-policy"
-  "ccf_restricted_s3" = "ccf-restricted-coepse-s3-policy"
+  "ccf_restricted_ec2" = "coepse-restricted-ec2-policy"
+  "ccf_restricted_glue" = "coepse-restricted-glue-policy"
+  "ccf_restricted_iam" = "coepse-restricted-iam-policy"
+  "ccf_restricted_route53" = "coepse-restricted-route53-policy"
+  "ccf_restricted_s3" = "coepse-restricted-s3-policy"
 })
 iam_user_name = "coepse-csk-ccf-awc-restricted"
 private_subnets = [
@@ -704,8 +704,8 @@ route53_public_zone_name_servers = tolist([
   "ns-890.awsdns-56.com",
   "ns-123.awsdns-78.net",
 ])
-s3_bucket_arn = "arn:aws:s3:::ccf-coepse-ccf-artifacts"
-s3_bucket_name = "ccf-coepse-ccf-artifacts"
+s3_bucket_arn = "arn:aws:s3:::coepse-ccf-artifacts"
+s3_bucket_name = "coepse-ccf-artifacts"
 vpc_cidr = "10.0.0.0/16"
 vpc_id = "vpc-0abc1234567890def"
 ```
@@ -870,11 +870,11 @@ When `create_iam_user = true` and `create_iam_policies = true`, the module creat
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
-| EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
-| Glue policy | `ccf-restricted-<prefix>-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
-| IAM policy | `ccf-restricted-<prefix>-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
-| Route 53 policy | `ccf-restricted-<prefix>-route53-policy` — change records in created or referenced hosted zones |
-| S3 policy | `ccf-restricted-<prefix>-s3-policy` — list/read/write/delete on the created S3 bucket |
+| EC2/ELB policy | `<prefix>-restricted-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
+| Glue policy | `<prefix>-restricted-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
+| IAM policy | `<prefix>-restricted-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
+| Route 53 policy | `<prefix>-restricted-route53-policy` — change records in created or referenced hosted zones |
+| S3 policy | `<prefix>-restricted-s3-policy` — list/read/write/delete on the created S3 bucket |
 
 > **Security warning:** `<prefix>-iam-credentials.csv` contains long-lived AWS access keys. Never commit it to version control. It is excluded by `.gitignore`.
 
