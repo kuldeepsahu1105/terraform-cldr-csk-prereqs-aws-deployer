@@ -42,3 +42,7 @@ ui_target "make help-more" "This page"
 ui_footer \
   "README.md · docs/README-full-reference.md" \
   "prefix=${PREFIX:-<unset>} · tfvars=terraform.tfvars.<PREFIX>"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next help-more "${PREFIX:-}"

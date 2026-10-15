@@ -2,6 +2,14 @@
 set -euo pipefail
 
 TF_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLI_PREFIX="${1:-}"
+
+# Plain `make init-config` must always prompt — ignore PREFIX from shell/Makefile export.
+unset PREFIX
+if [[ -n "${CLI_PREFIX}" ]]; then
+  PREFIX="${CLI_PREFIX}"
+fi
+
 # shellcheck source=lib/common.sh
 source "${TF_ROOT}/scripts/lib/common.sh"
 # shellcheck source=lib/ui.sh
@@ -28,13 +36,16 @@ PREFIX="${PREFIX:-${PREREQS_CHOSEN_PREFIX}}"
 DEST="$(managed_tfvars_path "${PREFIX}")"
 if [[ -f "${DEST}" ]]; then
   ui_result warn "Already exists: ${DEST}"
+  prereqs_print_required_tfvars_guide "${PREFIX}"
   ui_section "Current values"
   prereqs_tfvars_summary "${DEST}"
   require_cmd terraform
   terraform_init_if_needed
   ensure_tf_workspace "${PREFIX}"
   ui_kv "workspace" "${PREFIX}"
-  ui_next "Edit ${DEST}, then: make show-config PREFIX=${PREFIX} && make plan PREFIX=${PREFIX}"
+  # shellcheck source=lib/next_steps.sh
+  source "${TF_ROOT}/scripts/lib/next_steps.sh"
+  prereqs_suggest_next init-config "${PREFIX}"
   exit 0
 fi
 
@@ -47,11 +58,13 @@ else
 fi
 
 ui_result ok "Created ${DEST}"
-ui_section "Edit before apply"
+prereqs_print_required_tfvars_guide "${PREFIX}"
+ui_section "Current values (edit file above)"
 prereqs_tfvars_summary "${DEST}"
-ui_kv "bastion_ssh_allowed_cidrs" "your public IP/32"
 require_cmd terraform
 terraform_init_if_needed
 ensure_tf_workspace "${PREFIX}"
 ui_kv "workspace" "${PREFIX}"
-ui_next "make show-config PREFIX=${PREFIX} && make plan PREFIX=${PREFIX}"
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next init-config "${PREFIX}"

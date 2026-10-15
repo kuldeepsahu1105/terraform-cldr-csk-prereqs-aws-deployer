@@ -6,6 +6,8 @@ TF_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${TF_ROOT}/scripts/lib/common.sh"
 # shellcheck source=lib/ui.sh
 source "${TF_ROOT}/scripts/lib/ui.sh"
+# shellcheck source=lib/config_onboarding.sh
+source "${TF_ROOT}/scripts/lib/config_onboarding.sh"
 
 prepare_terraform
 
@@ -26,9 +28,19 @@ parent="$(read_var parent_hosted_zone)"
 owner="$(grep -E '^[[:space:]]*Owner[[:space:]]*=' "${PREREQS_TFVARS}" 2>/dev/null | head -1 | sed -E 's/.*=[[:space:]]*"([^"]+)".*/\1/' || true)"
 cidr_line="$(grep -E '^[[:space:]]*bastion_ssh_allowed_cidrs[[:space:]]*=' "${PREREQS_TFVARS}" 2>/dev/null | head -1 || true)"
 
+prereqs_print_required_tfvars_guide "${PREREQS_PREFIX:-<PREFIX>}"
+
 ui_section "Required fields"
 ui_kv "tfvars" "${PREREQS_TFVARS}"
 ui_kv "workspace" "$("${TF}" -chdir="${TF_ROOT}" workspace show 2>/dev/null || echo default)"
+
+if grep -qE '^[[:space:]]*enable_private_subnet_internal_elb_tag[[:space:]]*=[[:space:]]*false' "${PREREQS_TFVARS}" 2>/dev/null; then
+  warn "enable_private_subnet_internal_elb_tag=false — AWC install may need make apply-subnet-tags in e2e repo"
+elif grep -qE '^[[:space:]]*enable_private_subnet_internal_elb_tag[[:space:]]*=' "${PREREQS_TFVARS}" 2>/dev/null; then
+  ok "enable_private_subnet_internal_elb_tag set (private subnet internal-elb tag at apply)"
+else
+  ui_note "enable_private_subnet_internal_elb_tag not set — defaults to true in variables.tf"
+fi
 
 [[ -n "${prefix}" && "${prefix}" != "phnxai" && "${prefix}" != "your-prefix" ]] \
   && ok "prefix=${prefix}" || warn "prefix still template or empty — set a unique 4–10 char prefix"
@@ -52,7 +64,14 @@ fi
 
 ui_blank
 if [[ "${issues}" -gt 0 ]]; then
-  ui_result warn "${issues} item(s) need review — edit ${PREREQS_TFVARS}"
+  ui_result warn "${issues} item(s) need review — edit ${PREREQS_TFVARS}, then re-run make show-config"
+  ui_next_cmds \
+    "vim ${PREREQS_TFVARS}" "Update [REQUIRED] fields from checklist above" \
+    "make show-config PREFIX=${PREREQS_PREFIX:-}" "Re-check before plan"
   exit 1
 fi
 ui_result ok "Config looks ready for make plan PREFIX=${PREREQS_PREFIX:-}"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next show-config "${PREREQS_PREFIX:-}"

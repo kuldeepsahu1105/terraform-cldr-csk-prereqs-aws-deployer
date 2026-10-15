@@ -142,3 +142,21 @@ ui_next() {
   ui_blank
   ui_stream "${UI_DIM}Next step:${UI_RESET} ${UI_BOLD}${UI_GREEN}$*${UI_RESET}"
 }
+
+ui_next_cmds() {
+  local cmd desc
+  ui_blank
+  ui_rule '─'
+  ui_stream "${UI_BOLD}${UI_CYAN}What to run next${UI_RESET}"
+  ui_stream "${UI_DIM}  From this repo root.${UI_RESET}"
+  ui_blank
+  while (($# >= 2)); do
+    cmd="$1"
+    desc="$2"
+    shift 2
+    ui_stream "  ${UI_BOLD}${UI_GREEN}❯ ${cmd}${UI_RESET}"
+    ui_stream "    ${UI_DIM}· ${desc}${UI_RESET}"
+    ui_blank
+  done
+  ui_rule '─'
+}

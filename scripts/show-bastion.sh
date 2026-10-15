@@ -42,3 +42,7 @@ ui_target "make ssh-bastion PREFIX=${PREREQS_PREFIX:-}" "SSH shell (PEM)"
 
 pem="$(out_raw bastion_ssh_key_file)"
 [[ -n "${pem}" ]] && ui_note "PEM file: ${pem}"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next show-bastion "${PREREQS_PREFIX:-}"

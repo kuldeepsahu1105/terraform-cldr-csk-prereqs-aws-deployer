@@ -41,3 +41,7 @@ ui_kv "instance_id" "$(out_raw bastion_instance_id)"
 [[ -n "$(out_raw bastion_ice_connect_command)" ]] && ui_cmd "$(out_raw bastion_ice_connect_command)"
 
 ui_footer "Full JSON: make output-json PREFIX=${PREREQS_PREFIX:-}"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next show-outputs "${PREREQS_PREFIX:-}"

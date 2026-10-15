@@ -9,6 +9,8 @@ TF_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${TF_ROOT}/scripts/lib/common.sh"
 # shellcheck source=lib/ui.sh
 source "${TF_ROOT}/scripts/lib/ui.sh"
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
 
 require_cmd terraform
 
@@ -21,6 +23,7 @@ case "${ACTION}" in
       ensure_tf_workspace "${prefix}"
       ui_kv "workspace" "${prefix}"
     fi
+    prereqs_suggest_next init "${prefix}"
     ;;
   workspace)
     prepare_terraform
@@ -28,6 +31,7 @@ case "${ACTION}" in
     ui_kv "prefix" "${PREREQS_PREFIX:-<legacy>}"
     ui_kv "tfvars" "${PREREQS_TFVARS}"
     "${TF}" -chdir="${TF_ROOT}" workspace show
+    prereqs_suggest_next workspace "${PREREQS_PREFIX:-}"
     ;;
   plan|apply|destroy)
     prepare_terraform
@@ -44,10 +48,17 @@ case "${ACTION}" in
     else
       "${TF}" -chdir="${TF_ROOT}" plan "${VAR_ARGS[@]}" "$@"
     fi
-    if [[ "${ACTION}" == "apply" ]]; then
-      ui_result ok "Apply complete"
-      ui_next "make show-outputs PREFIX=${PREREQS_PREFIX:-}  ·  make show-bastion PREFIX=${PREREQS_PREFIX:-}"
-    fi
+    case "${ACTION}" in
+      plan) prereqs_suggest_next plan "${PREREQS_PREFIX:-}" ;;
+      apply)
+        ui_result ok "Apply complete"
+        prereqs_suggest_next apply "${PREREQS_PREFIX:-}"
+        ;;
+      destroy)
+        ui_result ok "Destroy complete"
+        prereqs_suggest_next destroy "${PREREQS_PREFIX:-}"
+        ;;
+    esac
     ;;
   *)
     die "Usage: tf-wrap.sh {init|workspace|plan|apply|destroy}"

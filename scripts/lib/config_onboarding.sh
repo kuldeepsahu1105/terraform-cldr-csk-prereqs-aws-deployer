@@ -5,14 +5,22 @@ set -euo pipefail
 PREREQS_CHOSEN_PREFIX=""
 
 prereqs_list_saved_prefixes() {
-  local f name
+  local f name legacy prefix_from_legacy seen=$'\n'
   shopt -s nullglob
   for f in "${TF_ROOT}"/terraform.tfvars.*; do
     [[ -f "${f}" ]] || continue
     name="${f##*/terraform.tfvars.}"
     [[ "${name}" == "example" || "${name}" == "sample" ]] && continue
     printf '%s\n' "${name}"
+    seen+="${name}"$'\n'
   done
+  legacy="${TF_ROOT}/terraform.tfvars"
+  if [[ -f "${legacy}" ]]; then
+    prefix_from_legacy="$(_tf_read_var "${legacy}" prefix || true)"
+    if [[ -n "${prefix_from_legacy}" && "${seen}" != *$'\n'"${prefix_from_legacy}"$'\n'* ]]; then
+      printf '%s\n' "${prefix_from_legacy}"
+    fi
+  fi
   shopt -u nullglob
 }
 
@@ -30,6 +38,21 @@ prereqs_tfvars_summary() {
   owner="$(grep -E '[[:space:]]Owner[[:space:]]*=' "${tfvars}" 2>/dev/null | head -1 \
     | sed -E 's/.*=[[:space:]]*"([^"]+)".*/\1/' || true)"
   ui_kv "tags.Owner" "${owner:-?}"
+}
+
+# Required tfvars fields — shown before plan/apply (manual init-config exit + show-config).
+prereqs_print_required_tfvars_guide() {
+  local prefix="${1:-<PREFIX>}"
+  ui_section "Edit terraform.tfvars.${prefix} before make plan / apply"
+  ui_note "[REQUIRED] prefix — must match workspace name (4–10 chars)"
+  ui_note "[REQUIRED] aws_region"
+  ui_note "[REQUIRED] bastion_ssh_allowed_cidrs — your public IP/32 (not 203.0.113.x template)"
+  ui_note "[REQUIRED] parent_hosted_zone — Route53 zone you control"
+  ui_note "[REQUIRED] tags.Owner — team or owner (not placeholder)"
+  ui_note "[REVIEW] vpc_cidr · create_public_subnet"
+  ui_note "[REVIEW] enable_private_subnet_internal_elb_tag=true (default) — private subnet kubernetes.io/role/internal-elb"
+  ui_note "Public kubernetes.io/role/elb is applied later by cldr-awc-e2e-automation (make apply-subnet-tags)"
+  ui_note "Full AWC install also needs config/awc.env + product_form.template.yaml — see e2e docs/CONFIG-BEFORE-INSTALL.md"
 }
 
 # 0=continue · 2=manual exit
@@ -135,9 +158,12 @@ prereqs_interactive_init_config() {
   prereqs_prompt_configure_mode
   local mode_rc=$?
   if [[ "${mode_rc}" -eq 2 ]]; then
-    ui_section "Manual edit"
-    ui_note "Edit terraform.tfvars.<PREFIX> or run: make init-config PREFIX=<name>"
-    ui_next "make show-config PREFIX=<name> && make plan PREFIX=<name>"
+    ui_section "Manual edit — update tfvars, then come back"
+    prereqs_print_required_tfvars_guide "${prefix:-<PREFIX>}"
+    ui_next_cmds \
+      "make show-config PREFIX=<name>" "Checklist — exits if placeholders remain" \
+      "make plan PREFIX=<name>" "Review terraform changes" \
+      "make apply PREFIX=<name>" "Create VPC, bastion, IAM, DNS"
     return 2
   fi
   [[ "${mode_rc}" -eq 0 ]] || return 1

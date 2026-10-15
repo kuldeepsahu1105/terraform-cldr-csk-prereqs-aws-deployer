@@ -12,7 +12,7 @@ ui_page_header "Operator quick start" "${_PREREQS_DESC}" "prefix=${PREFIX:-<unse
 
 ui_section "Workflow"
 ui_step 1 "make init-config PREFIX=<name>" "Copy terraform.tfvars.sample → terraform.tfvars.<name>"
-ui_step 2 "edit terraform.tfvars.<PREFIX>" "prefix, aws_region, bastion_ssh_allowed_cidrs, parent_hosted_zone, tags.Owner"
+ui_step 2 "edit terraform.tfvars.<PREFIX>" "prefix, aws_region, bastion CIDR, parent_hosted_zone, tags.Owner · enable_private_subnet_internal_elb_tag (default true)"
 ui_step 3 "make show-config PREFIX=<name>" "Checklist — warns on template defaults"
 ui_step 4 "make plan PREFIX=<name>" "Review changes"
 ui_step 5 "make apply PREFIX=<name>" "Create VPC, bastion, IAM, S3, EFS, DNS"
@@ -40,3 +40,7 @@ ui_footer \
   "Docs: README.md" \
   "Sample: terraform.tfvars.sample" \
   "Tfvars: terraform.tfvars.<PREFIX> (gitignored)"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next help "${PREFIX:-}"

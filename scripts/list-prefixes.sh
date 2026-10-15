@@ -33,3 +33,7 @@ if command -v terraform >/dev/null 2>&1 && [[ -d "${TF_ROOT}/.terraform" ]]; the
 fi
 
 ui_footer "make init-config PREFIX=<name>  ·  make plan PREFIX=<name>"
+
+# shellcheck source=lib/next_steps.sh
+source "${TF_ROOT}/scripts/lib/next_steps.sh"
+prereqs_suggest_next list-prefixes

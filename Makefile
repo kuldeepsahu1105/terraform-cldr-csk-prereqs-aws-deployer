@@ -29,7 +29,7 @@ help-more:
 	@bash "$(SCRIPTS)/show-help-more.sh"
 
 init-config:
-	@bash "$(SCRIPTS)/init-config.sh"
+	@bash "$(SCRIPTS)/init-config.sh" "$(if $(filter command line,$(origin PREFIX)),$(PREFIX),)"
 
 list-prefixes:
 	@bash "$(SCRIPTS)/list-prefixes.sh"
