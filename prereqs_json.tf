@@ -44,7 +44,7 @@ locals {
       ssm_enabled         = var.bastion_enable_ssm
       ssm_only            = var.bastion_ssm_only
       ssh_login_command   = local.bastion_use_ssh ? "ssh -i ${local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file} ubuntu@${aws_instance.bastion[0].public_ip}" : null
-      ice_connect_command = local.bastion_use_ssh ? "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type direct" : null
+      ice_connect_command = local.bastion_use_ssh ? "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type standard" : null
       ssm_connect_command = var.bastion_enable_ssm ? "aws ssm start-session --target ${aws_instance.bastion[0].id} --region ${var.aws_region}" : null
     } : null
   }

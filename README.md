@@ -151,7 +151,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 **Always**
 
 - VPC (new) **or** lookup of `existing_vpc_id`
-- Private subnets tagged `kubernetes.io/role/internal-elb=1` by default for internal load balancer placement (disable with `enable_private_subnet_internal_elb_tag = false`)
+- Private subnets (optionally tag `kubernetes.io/role/internal-elb=1` via `private_subnets[].tags` if your LB controller requires it)
 - Private route tables
 - Intra-cluster security group (self-referencing pod/node traffic)
 
@@ -162,7 +162,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_public_subnet` | IGW, public subnets, NAT Gateways, EIPs |
 | `create_bastion` | Ubuntu 24.04 EC2 jump host, SSH key (optional), SSM profile |
 | `create_efs` | Encrypted EFS + mount targets in every private subnet |
-| `create_s3_bucket` | `<prefix>-<name>` S3 bucket for artifacts/backups |
+| `create_s3_bucket` | `ccf-<prefix>-<name>` bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
 | `create_iam_user` + `create_iam_policies` | Scoped IAM user + 4 CCF/CSK policies + local credentials CSV |
 | `create_public_hosted_zone` | Public Route 53 zone `<prefix>.<parent>` |
@@ -222,14 +222,14 @@ flowchart TB
         end
 
         subgraph PrivateTier["Private tier — always"]
-            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
+            PRIV["Private subnet(s)"]
             INTRA_SG["Intra-cluster SG"]
             WORKERS["CSK / CCF nodes<br/>(downstream installers)"]
         end
 
         subgraph OptionalAWS["Optional AWS services"]
             EFS["EFS + mount targets"]
-            S3["S3 &lt;prefix&gt;-&lt;name&gt;"]
+            S3["S3 ccf-&lt;prefix&gt;-&lt;name&gt;"]
             R53P["Route 53 public zone"]
             R53V["Route 53 private zone"]
             ACM["ACM wildcard cert"]
@@ -330,10 +330,10 @@ flowchart LR
 
 **Key relationships**
 
-- **Private subnets** are always created and tagged `kubernetes.io/role/internal-elb=1` by default; set `enable_private_subnet_internal_elb_tag = false` to disable the tag. NAT exists only when `create_public_subnet = true`.
+- **Private subnets** are always created; NAT exists only when `create_public_subnet = true`.
 - **Bastion** sits in the first public subnet, carries bastion + intra-cluster security groups, and supports **SSM**, **EC2 Instance Connect**, and **SSH**.
 - **EFS mount targets** land in every private subnet when `create_efs = true`.
-- **IAM policies** scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, and S3 to the created bucket; Glue catalog reads are not prefix-scoped.
+- **IAM policies** scope EC2/ELB to the VPC, IAM to `<prefix>-*` names, Route 53 to created/referenced zones, S3 to the created bucket.
 - **Makefile** wraps Terraform: `PREFIX=<name>` selects `terraform.tfvars.<name>`, creates/selects workspace `<name>`, and runs plan/apply with the correct `-var-file`.
 
 <details>
@@ -469,7 +469,7 @@ efs_id = "fs-0abc1234567890def"
 iam_user_name = "coepse-csk-ccf-awc-restricted"
 private_subnets = [{ "id" = "subnet-0abc...", "name" = "coepse-csk-private-01" }]
 route53_public_zone = { "id" = "Z0EXAMPLEPUBLIC01", "name" = "coepse.clouderapartners.click" }
-s3_bucket_name = "coepse-ccf-artifacts"
+s3_bucket_name = "ccf-coepse-ccf-artifacts"
 vpc_id = "vpc-0abc1234567890def"
 vpc_cidr = "10.0.0.0/16"
 ```
@@ -556,11 +556,9 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
-| Policies | EC2/ELB, IAM (all `<prefix>-*`), Route 53, S3, and account-wide Glue catalog read — five guardrail policies |
+| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — four scoped guardrail policies |
 
-The IAM policy scopes **roles, instance profiles, and customer-managed policy names** to `<prefix>-*`. Guardrail policies use the same prefix (e.g. `<prefix>-restricted-ec2-policy`) and are attached to the user by Terraform. The Glue policy grants read-only catalog actions, including `glue:GetDatabases`, against all Glue resources without a prefix condition.
-
-> **Apply note:** Upgrading replaces renamed resources in AWS: IAM guardrail policies (`ccf-restricted-<prefix>-*` → `<prefix>-restricted-*-policy`) and S3 buckets (`ccf-<prefix>-<name>` → `<prefix>-<name>`). Run `terraform apply`, then migrate data or update downstream references to the new bucket and policy names.
+The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The four module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
@@ -611,15 +609,14 @@ Default: **on** (`write_csk_prereqs_json = true`).
 
 ## Cost estimate report
 
-Default: **on** (`write_cost_report = true`). Writes `<prefix>-cost-report.txt` with hourly/daily/weekly/monthly estimates for NAT, public IPv4 addresses, bastion, EFS, S3, and Route 53 resources **this module** creates.
+Default: **on** (`write_cost_report = true`). Writes `<prefix>-cost-report.txt` with hourly/daily/weekly/monthly estimates for NAT, bastion, EFS, S3, and Route 53 resources **this module** creates.
 
 ```bash
 cat $(terraform output -raw cost_report_file)
 ```
 
-- Dynamic pricing (`cost_use_dynamic_pricing = true`, default): exact AWS Price List usage dimensions for `aws_region` — requires AWS CLI + jq at plan/apply.
-- VPCs, subnets, route tables, internet gateways, security groups, IAM resources, EFS mount targets, and public ACM certificates have no direct charge. In-use public IPv4 addresses are charged and included.
-- Does **not** include CSK/CCF worker nodes, load balancers, public Route 53 DNS queries, S3 requests, optional EFS throughput/data access, CPU credits, internet data transfer, or downstream resources — use AWS Cost Explorer for actual bills.
+- Dynamic pricing (`cost_use_dynamic_pricing = true`, default): AWS Price List API for `aws_region` — requires AWS CLI + jq at plan/apply.
+- Does **not** include CSK/CCF worker nodes, load balancers, or downstream resources — use AWS Cost Explorer for actual bills.
 
 Tune assumptions: `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, `cost_assumed_s3_storage_gb`.
 
@@ -696,7 +693,7 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 
 | When | Then |
 |---|---|
-| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `<prefix>-<name>` |
+| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `ccf-<prefix>-<name>` |
 | `s3_bucket_advanced_features = true` | S3 bucket must exist |
 | `create_iam_policies = true` | `create_iam_user = true` |
 | `create_parent_ns_delegation = true` | `create_public_hosted_zone = true` |
@@ -749,7 +746,6 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | `vpc_cidr` | `10.0.0.0/16` | New VPC CIDR only |
 | `vpc_name` | `<prefix>-csk-vpc` | New VPC name |
 | `private_subnets` | auto `/24` | List of `{ name, cidr, az, tags }` |
-| `enable_private_subnet_internal_elb_tag` | `true` | Add `kubernetes.io/role/internal-elb=1` to private subnets |
 | `create_public_subnet` | `false` | Public tier + NAT |
 | `public_subnets` | auto `/24` | Public subnet definitions |
 
@@ -772,10 +768,10 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | Variable | Default | Description |
 |---|---|---|
 | `create_s3_bucket` | `false` | Artifact bucket |
-| `s3_bucket_name` | `""` | Suffix → `<prefix>-<name>` |
+| `s3_bucket_name` | `""` | Suffix → `ccf-<prefix>-<name>` |
 | `s3_bucket_advanced_features` | `false` | Versioning, SSE, lifecycle |
 | `create_iam_user` | `false` | Restricted deployer user |
-| `create_iam_policies` | `false` | Five policies, including unscoped Glue catalog reads |
+| `create_iam_policies` | `false` | Four scoped policies |
 | `create_efs` | `false` | Shared NFS storage |
 | `parent_hosted_zone` | `clouderapartners.click` | Parent domain |
 | `create_public_hosted_zone` | `true` | Public child zone |

@@ -105,7 +105,7 @@ output "bastion_ssm_connect_command" {
 
 output "bastion_ice_connect_command" {
   value = local.bastion_use_ssh ? (
-    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type direct"
+    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type standard"
   ) : ""
   description = "Connect to the bastion via EC2 Instance Connect (no local PEM; requires operator ec2-instance-connect:SendSSHPublicKey)"
 }
@@ -211,7 +211,6 @@ output "route53_private_zone" {
 output "iam_policy_names" {
   value = var.create_iam_policies ? {
     ccf_restricted_ec2     = aws_iam_policy.ccf_restricted_ec2[0].name
-    ccf_restricted_glue    = aws_iam_policy.ccf_restricted_glue[0].name
     ccf_restricted_iam     = aws_iam_policy.ccf_restricted_iam[0].name
     ccf_restricted_route53 = aws_iam_policy.ccf_restricted_route53[0].name
     ccf_restricted_s3      = aws_iam_policy.ccf_restricted_s3[0].name
