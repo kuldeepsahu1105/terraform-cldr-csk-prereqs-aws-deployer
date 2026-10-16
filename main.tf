@@ -223,7 +223,8 @@ resource "aws_vpc_security_group_egress_rule" "csk" {
 resource "aws_s3_bucket" "csk" {
   count = var.create_s3_bucket && local.s3_bucket_full_name != "" ? 1 : 0
 
-  bucket = local.s3_bucket_full_name
+  bucket        = local.s3_bucket_full_name
+  force_destroy = var.prereqs_force_destroy
 
   tags = merge(local.common_tags, {
     Name = local.s3_bucket_full_name

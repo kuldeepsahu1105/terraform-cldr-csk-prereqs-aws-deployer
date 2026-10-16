@@ -23,7 +23,8 @@ locals {
 resource "aws_route53_zone" "public" {
   count = var.create_public_hosted_zone ? 1 : 0
 
-  name = "${var.prefix}.${var.parent_hosted_zone}"
+  name          = "${var.prefix}.${var.parent_hosted_zone}"
+  force_destroy = var.prereqs_force_destroy
 
   tags = merge(local.common_tags, {
     Name = "${var.prefix}.${var.parent_hosted_zone}"
@@ -55,7 +56,8 @@ resource "aws_route53_record" "public_ns_cross_account" {
 resource "aws_route53_zone" "private" {
   count = var.create_private_hosted_zone ? 1 : 0
 
-  name = "${var.prefix}.${var.parent_hosted_zone}"
+  name          = "${var.prefix}.${var.parent_hosted_zone}"
+  force_destroy = var.prereqs_force_destroy
 
   vpc {
     vpc_id = local.vpc_id

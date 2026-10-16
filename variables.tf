@@ -345,6 +345,12 @@ variable "s3_bucket_advanced_features" {
   }
 }
 
+variable "prereqs_force_destroy" {
+  description = "When true, Terraform may delete non-empty Route53 child zones (all records) and S3 buckets (all objects) on destroy. Default false — safer for shared/stateful stacks; use make prereqs-sweep-dns-s3 or enable this for lab teardown only."
+  type        = bool
+  default     = false
+}
+
 variable "create_iam_user" {
   description = "Flag to determine if an IAM user should be created"
   type        = bool
