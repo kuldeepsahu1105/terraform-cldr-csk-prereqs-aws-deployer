@@ -45,7 +45,7 @@ locals {
 data "external" "bastion_operator_ip" {
   count = local.bastion_lookup_operator_ip ? 1 : 0
 
-  program = ["bash", abspath("${path.module}/files/lookup-operator-public-ip.sh")]
+  program = ["bash", "${var.root_path}/files/lookup-operator-public-ip.sh"]
 }
 
 data "aws_ami" "bastion" {
@@ -72,7 +72,7 @@ resource "tls_private_key" "bastion" {
 
 resource "local_sensitive_file" "bastion_pem_file" {
   count                = local.bastion_use_ssh && local.bastion_create_keypair ? 1 : 0
-  filename             = "${path.module}/${var.prefix}-bastion-ssh-key.pem"
+  filename             = "${var.root_path}/${var.prefix}-bastion-ssh-key.pem"
   file_permission      = "600"
   directory_permission = "700"
   content              = tls_private_key.bastion[0].private_key_pem
@@ -88,7 +88,7 @@ resource "aws_key_pair" "bastion" {
   key_name   = local.bastion_keypair_name
   public_key = trimspace(data.tls_public_key.bastion[0].public_key_openssh)
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.bastion_keypair_name
   })
 }
@@ -108,7 +108,7 @@ resource "aws_iam_role" "bastion_ssm" {
     }]
   })
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = "${var.prefix}-csk-bastion-ssm"
   })
 }
@@ -124,7 +124,7 @@ resource "aws_iam_instance_profile" "bastion_ssm" {
   name  = "${var.prefix}-csk-bastion-ssm"
   role  = aws_iam_role.bastion_ssm[0].name
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = "${var.prefix}-csk-bastion-ssm"
   })
 }
@@ -133,9 +133,9 @@ resource "aws_security_group" "bastion" {
   count       = var.create_bastion ? 1 : 0
   name        = local.bastion_sg_name
   description = "SSH, HTTPS, and ACME HTTP access to bastion host [${var.prefix}]"
-  vpc_id      = local.vpc_id
+  vpc_id      = var.vpc_id
 
-  tags = merge(local.common_tags, { Name = local.bastion_sg_name })
+  tags = merge(var.common_tags, { Name = local.bastion_sg_name })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
@@ -148,7 +148,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
   from_port         = 22
   to_port           = 22
 
-  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-ssh" })
+  tags = merge(var.common_tags, { Name = "${local.bastion_sg_name}-ssh" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
@@ -161,7 +161,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
   from_port         = 443
   to_port           = 443
 
-  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-https" })
+  tags = merge(var.common_tags, { Name = "${local.bastion_sg_name}-https" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
@@ -174,7 +174,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
   from_port         = 80
   to_port           = 80
 
-  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-http-acme" })
+  tags = merge(var.common_tags, { Name = "${local.bastion_sg_name}-http-acme" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "bastion" {
@@ -184,7 +184,7 @@ resource "aws_vpc_security_group_egress_rule" "bastion" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 
-  tags = merge(local.common_tags, { Name = "${local.bastion_sg_name}-egress" })
+  tags = merge(var.common_tags, { Name = "${local.bastion_sg_name}-egress" })
 }
 
 resource "aws_instance" "bastion" {
@@ -192,15 +192,15 @@ resource "aws_instance" "bastion" {
 
   ami                         = data.aws_ami.bastion[0].id
   instance_type               = var.bastion_instance_type
-  user_data                   = templatefile("${path.module}/files/bastion-csk-installer-prereqs.sh.tftpl", local.bastion_tool_versions)
+  user_data                   = templatefile("${var.root_path}/files/bastion-csk-installer-prereqs.sh.tftpl", local.bastion_tool_versions)
   iam_instance_profile        = local.bastion_use_ssm ? aws_iam_instance_profile.bastion_ssm[0].name : null
   key_name                    = local.bastion_use_ssh ? aws_key_pair.bastion[0].key_name : null
-  subnet_id                   = aws_subnet.csk_public["0"].id
+  subnet_id                   = var.public_subnet_id
   associate_public_ip_address = true
 
   vpc_security_group_ids = [
     aws_security_group.bastion[0].id,
-    aws_security_group.csk.id,
+    var.intra_cluster_security_group_id,
   ]
 
   root_block_device {
@@ -220,7 +220,7 @@ resource "aws_instance" "bastion" {
     }
   }
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.bastion_name
     Role = "bastion"
   })

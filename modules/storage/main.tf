@@ -1,7 +1,22 @@
+locals {
+  bucket_name = var.s3_bucket_name != "" ? lower("${var.prefix}-${var.s3_bucket_name}") : ""
+}
+
+resource "aws_s3_bucket" "csk" {
+  count = var.create_s3_bucket && local.bucket_name != "" ? 1 : 0
+
+  bucket        = local.bucket_name
+  force_destroy = var.prereqs_force_destroy
+
+  tags = merge(var.common_tags, {
+    Name = local.bucket_name
+  })
+}
+
 # ------- S3 Bucket hardening (optional) -------
 
 resource "aws_s3_bucket_versioning" "csk" {
-  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.s3_bucket_full_name != "" ? 1 : 0
+  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.bucket_name != "" ? 1 : 0
 
   bucket = aws_s3_bucket.csk[0].id
 
@@ -11,7 +26,7 @@ resource "aws_s3_bucket_versioning" "csk" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "csk" {
-  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.s3_bucket_full_name != "" ? 1 : 0
+  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.bucket_name != "" ? 1 : 0
 
   bucket = aws_s3_bucket.csk[0].id
 
@@ -24,7 +39,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "csk" {
 }
 
 resource "aws_s3_bucket_public_access_block" "csk" {
-  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.s3_bucket_full_name != "" ? 1 : 0
+  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.bucket_name != "" ? 1 : 0
 
   bucket = aws_s3_bucket.csk[0].id
 
@@ -35,7 +50,7 @@ resource "aws_s3_bucket_public_access_block" "csk" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "csk" {
-  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.s3_bucket_full_name != "" ? 1 : 0
+  count = var.create_s3_bucket && var.s3_bucket_advanced_features && local.bucket_name != "" ? 1 : 0
 
   bucket = aws_s3_bucket.csk[0].id
 

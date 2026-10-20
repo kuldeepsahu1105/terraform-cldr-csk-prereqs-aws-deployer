@@ -7,7 +7,7 @@ resource "aws_acm_certificate" "csk" {
   subject_alternative_names = ["*.${var.prefix}.${var.parent_hosted_zone}"]
   validation_method         = "DNS"
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = "${var.prefix}-csk-acm"
   })
 

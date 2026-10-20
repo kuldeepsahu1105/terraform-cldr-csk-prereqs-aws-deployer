@@ -72,16 +72,16 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 
 | Component | File | Description |
 |---|---|---|
-| **VPC & core networking** | `main.tf` | VPC, public/private subnets, route tables, IGW, NAT Gateways, intra-cluster SG, optional S3 bucket |
-| **S3 hardening** | `s3.tf` | Versioning, SSE-S3, public access block, lifecycle rules when `s3_bucket_advanced_features = true` |
-| **Bastion host** | `bastion.tf` | EC2 instance, TLS key generation, SSH/SSM access, operator IP lookup, cloud-init readiness probe |
-| **EFS storage** | `efs.tf` | Encrypted file system, NFS security group, mount targets in every private subnet |
-| **IAM user & policies** | `iam.tf` | Restricted IAM user, five policies, local credentials CSV |
-| **DNS zones** | `hosted_zone.tf` | Public zone with parent NS delegation (same or cross-account), private VPC-associated zone |
-| **ACM certificate** | `acm.tf` | Optional wildcard ACM cert with Route 53 DNS validation |
+| **Root composition** | `main.tf`, `moved.tf` | Stable input/output contract, module wiring, and state-safe upgrade mappings |
+| **VPC & core networking** | `modules/network` | VPC, public/private subnets, route tables, IGW, NAT Gateways, intra-cluster SG |
+| **S3 storage** | `modules/storage` | Bucket, versioning, SSE-S3, public access block, and lifecycle |
+| **Bastion host** | `modules/bastion` | EC2 instance, TLS key generation, SSH/SSM access, operator IP lookup, cloud-init readiness probe |
+| **EFS storage** | `modules/efs` | Encrypted file system, NFS security group, mount targets in every private subnet |
+| **IAM user & policies** | `modules/identity` | Restricted IAM user, five policies, local credentials CSV |
+| **DNS and certificate** | `modules/dns` | Public/private zones, NS delegation, and optional wildcard ACM validation |
 | **Prerequisites JSON** | `prereqs_json.tf` | Local `<prefix>-csk-prereqs.json` for downstream CSK/CCF installers |
 | **Cost estimate report** | `cost_report.tf` | Local `<prefix>-cost-report.txt` with regional on-demand cost estimates |
-| **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh.tftpl` | Templated cloud-init script; tool versions pinned in `bastion.tf` |
+| **Bastion bootstrap** | `files/bastion-csk-installer-prereqs.sh.tftpl` | Templated cloud-init script; tool versions pinned in `modules/bastion/main.tf` |
 | **Operator IP lookup** | `files/lookup-operator-public-ip.sh` | Fallback public-IP discovery for bastion SSH/HTTPS security group rules |
 | **Regional pricing lookup** | `files/lookup-region-pricing.sh` | AWS Price List API queries for the cost report |
 
@@ -91,13 +91,15 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 
 ```
 terraform-cldr-csk-prereqs-deployer/
-├── main.tf                          # VPC, subnets, routing, NAT, intra-cluster SG, S3 bucket
-├── s3.tf                            # Optional S3 bucket hardening (versioning, SSE, lifecycle)
-├── bastion.tf                       # Bastion EC2, key pair, SSH/SSM, operator IP lookup
-├── efs.tf                           # EFS file system, mount targets, NFS SG
-├── iam.tf                           # IAM user, policies, credentials CSV
-├── hosted_zone.tf                   # Route 53 public/private hosted zones, NS delegation
-├── acm.tf                           # Optional ACM wildcard certificate + DNS validation
+├── main.tf                          # Stable root composition and shared locals
+├── moved.tf                         # State-safe root-to-module address migrations
+├── modules/
+│   ├── network/                     # VPC, subnets, routing, NAT, intra-cluster SG
+│   ├── storage/                     # S3 bucket, versioning, SSE, lifecycle
+│   ├── bastion/                     # EC2, key pair, SSH/SSM, operator IP lookup
+│   ├── efs/                         # EFS file system, mount targets, NFS SG
+│   ├── identity/                    # IAM user, policies, credentials CSV
+│   └── dns/                         # Route 53 zones, delegation, ACM validation
 ├── prereqs_json.tf                  # Local CSK prerequisites JSON export
 ├── cost_report.tf                   # Local infrastructure cost estimate report
 ├── variables.tf                     # Input variable definitions
@@ -110,6 +112,7 @@ terraform-cldr-csk-prereqs-deployer/
 ├── .pre-commit-config.yaml          # fmt, validate, terraform-docs, shellcheck hooks
 ├── .terraform-docs.yml              # terraform-docs configuration
 ├── .github/workflows/terraform.yml  # CI: fmt, validate, shellcheck on push/PR
+├── tests/module-architecture.sh     # Root contract and module-boundary safety check
 └── files/
     ├── bastion-csk-installer-prereqs.sh.tftpl   # Bastion cloud-init bootstrap (templated)
     ├── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
@@ -133,7 +136,8 @@ Sensitive artifacts written locally (excluded by `.gitignore`):
 
 ## Architecture
 
-The diagram below reflects the **current Terraform layout**: always-on core networking in `main.tf`, optional components in dedicated files, and the relationships between AWS resources.
+The root module keeps the public contract and composes focused child modules. `moved.tf`
+preserves all previous resource addresses during upgrades.
 
 ```mermaid
 flowchart TB
@@ -144,13 +148,13 @@ flowchart TB
 
     subgraph TFModule["Terraform root module"]
         direction TB
-        MAIN["main.tf<br/>VPC · subnets · routing · intra-cluster SG · S3"]
-        S3_TF["s3.tf<br/>S3 hardening · versioning · lifecycle"]
-        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH/SSM · operator IP"]
-        EFS_TF["efs.tf<br/>EFS · NFS SG · mount targets"]
-        IAM_TF["iam.tf<br/>IAM user · 4 scoped policies · CSV export"]
-        R53_TF["hosted_zone.tf<br/>public zone · private zone · NS delegation"]
-        ACM_TF["acm.tf<br/>wildcard ACM cert · DNS validation"]
+        MAIN["main.tf<br/>stable root composition"]
+        NETWORK["modules/network<br/>VPC · subnets · routing · intra-cluster SG"]
+        S3_TF["modules/storage<br/>S3 bucket · versioning · lifecycle"]
+        BASTION_TF["modules/bastion<br/>EC2 · key pair · SSH/SSM · operator IP"]
+        EFS_TF["modules/efs<br/>EFS · NFS SG · mount targets"]
+        IAM_TF["modules/identity<br/>IAM user · scoped policies · CSV export"]
+        R53_TF["modules/dns<br/>zones · delegation · ACM validation"]
         JSON_TF["prereqs_json.tf<br/>local csk-prereqs.json export"]
         COST_TF["cost_report.tf<br/>local cost-report.txt · regional pricing"]
     end
@@ -179,7 +183,7 @@ flowchart TB
         end
     end
 
-    MAIN --> VPC
+    MAIN --> NETWORK --> VPC
     S3_TF -.-> S3
     BASTION_TF -.-> BASTION
     EFS_TF -.-> EFS
@@ -188,7 +192,7 @@ flowchart TB
     IAM_TF -.-> R53V
     R53_TF -.-> R53P
     R53_TF -.-> R53V
-    ACM_TF -.-> R53P
+    R53_TF -.-> R53P
 
     Internet --> IGW
     IGW --> PUB
@@ -746,7 +750,7 @@ When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instanc
 | Caddy | Latest from Caddy apt repository |
 | AWS CLI v2 | Installed by Terraform readiness probe after cloud-init |
 
-Versions for templated tools are pinned in `local.bastion_tool_versions` in `bastion.tf` and passed into the bootstrap script via `templatefile()`.
+Versions for templated tools are pinned in `local.bastion_tool_versions` in `modules/bastion/main.tf` and passed into the bootstrap script via `templatefile()`.
 
 The shared Python venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
 

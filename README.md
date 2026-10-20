@@ -182,7 +182,23 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 
 ### AWS infrastructure (what Terraform builds)
 
-Reflects the **current module layout**: always-on core networking in `main.tf`, optional components in dedicated `.tf` files, local exports, and the Makefile operator layer.
+The root module remains the stable public interface: all existing variables, outputs,
+defaults, generated files, naming conventions, scripts, and Make targets are preserved.
+`main.tf` now composes focused implementation modules:
+
+| Module | Responsibility |
+|---|---|
+| `modules/network` | VPC lookup/creation, subnets, routing, NAT, and intra-cluster security group |
+| `modules/identity` | Restricted IAM user, policies, attachments, and credentials CSV |
+| `modules/storage` | S3 bucket and optional hardening |
+| `modules/dns` | Public/private Route 53 zones, delegation, and ACM validation |
+| `modules/bastion` | Bastion EC2, SSH/SSM access, key material, and readiness |
+| `modules/efs` | Optional encrypted EFS, NFS security group, and mount targets |
+
+Generated artifacts still use the repository root. `moved.tf` maps every former root
+resource address to its child-module address, so upgrading an existing state does not
+recreate infrastructure solely because of this refactor. Keep those blocks until all
+managed workspaces have applied the migration.
 
 ```mermaid
 flowchart TB
@@ -199,13 +215,13 @@ flowchart TB
 
     subgraph TFModule["Terraform root module"]
         direction TB
-        MAIN["main.tf<br/>VPC · subnets · routing · intra-cluster SG"]
-        S3_TF["s3.tf<br/>bucket hardening · SSE · lifecycle"]
-        BASTION_TF["bastion.tf<br/>EC2 · key pair · SSH/SSM/ICE · cloud-init"]
-        EFS_TF["efs.tf<br/>EFS · NFS SG · mount targets"]
-        IAM_TF["iam.tf<br/>IAM user · 4 scoped policies · credentials CSV"]
-        R53_TF["hosted_zone.tf<br/>public + private zones · NS delegation"]
-        ACM_TF["acm.tf<br/>wildcard ACM · DNS validation"]
+        MAIN["main.tf<br/>root inputs · module composition"]
+        NETWORK["modules/network<br/>VPC · subnets · routing · intra-cluster SG"]
+        S3_TF["modules/storage<br/>bucket · SSE · lifecycle"]
+        BASTION_TF["modules/bastion<br/>EC2 · key pair · SSH/SSM/ICE · cloud-init"]
+        EFS_TF["modules/efs<br/>EFS · NFS SG · mount targets"]
+        IAM_TF["modules/identity<br/>IAM user · scoped policies · credentials CSV"]
+        R53_TF["modules/dns<br/>zones · delegation · ACM validation"]
         JSON_TF["prereqs_json.tf<br/>&lt;prefix&gt;-csk-prereqs.json"]
         COST_TF["cost_report.tf<br/>&lt;prefix&gt;-cost-report.txt"]
         FILES["files/<br/>bastion bootstrap · operator IP · pricing lookup"]
@@ -246,7 +262,7 @@ flowchart TB
     Operator --> MK
     MK --> WS
     MK --> TFModule
-    MAIN --> VPC
+    MAIN --> NETWORK --> VPC
     S3_TF -.-> S3
     BASTION_TF -.-> BASTION
     BASTION_TF -.-> PEM
@@ -257,8 +273,7 @@ flowchart TB
     IAM_TF -.-> R53V
     R53_TF -.-> R53P
     R53_TF -.-> R53V
-    ACM_TF -.-> ACM
-    ACM_TF -.-> R53P
+    R53_TF -.-> ACM
     JSON_TF -.-> JSON
     COST_TF -.-> COST
     FILES -.-> BASTION_TF
@@ -341,9 +356,9 @@ flowchart LR
 
 ```
 terraform-cldr-csk-prereqs-deployer/
-├── main.tf, s3.tf, bastion.tf, efs.tf, iam.tf
-├── hosted_zone.tf, acm.tf, prereqs_json.tf, cost_report.tf
+├── main.tf, moved.tf, prereqs_json.tf, cost_report.tf
 ├── variables.tf, outputs.tf, provider.tf
+├── modules/                      # network, identity, storage, dns, bastion, efs
 ├── terraform.tfvars.sample    # start here for configuration
 ├── Makefile                     # init, plan, apply, ssh-bastion, ice-bastion, ssm-bastion
 ├── backend.tf.example           # optional remote state
@@ -353,13 +368,13 @@ terraform-cldr-csk-prereqs-deployer/
 
 | Component | File |
 |---|---|
-| VPC & networking | `main.tf` |
-| S3 hardening | `s3.tf` |
-| Bastion | `bastion.tf` |
-| EFS | `efs.tf` |
-| IAM | `iam.tf` |
-| DNS zones | `hosted_zone.tf` |
-| ACM cert | `acm.tf` |
+| Root composition and compatibility | `main.tf`, `moved.tf` |
+| VPC & networking | `modules/network` |
+| S3 | `modules/storage` |
+| Bastion | `modules/bastion` |
+| EFS | `modules/efs` |
+| IAM | `modules/identity` |
+| DNS zones and ACM | `modules/dns` |
 | Prerequisites JSON | `prereqs_json.tf` |
 | Cost report | `cost_report.tf` |
 
@@ -515,7 +530,7 @@ Set `bastion_ssm_only = true` for Session Manager only — no SSH key or inbound
 
 Docker · Podman · Ansible 2.17 · OpenTofu 1.6 · ORAS · Flux · kubectl 1.30 · Helm · k9s · jq · yq · kind · clusterctl · Caddy · AWS CLI v2
 
-Versions are pinned in `local.bastion_tool_versions` (`bastion.tf`). Shared Python venv at `/opt/csk-venv` auto-activates on login.
+Versions are pinned in `local.bastion_tool_versions` (`modules/bastion/main.tf`). Shared Python venv at `/opt/csk-venv` auto-activates on login.
 
 ### Operator IP for SSH/HTTPS
 
