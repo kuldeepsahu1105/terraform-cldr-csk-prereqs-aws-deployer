@@ -90,7 +90,16 @@ resource "aws_subnet" "csk_public" {
   map_public_ip_on_launch = true
   availability_zone       = each.value.az
 
-  tags = merge(local.common_tags, each.value.tags, { Name = each.value.name })
+  tags = merge(
+    local.common_tags,
+    each.value.tags,
+    {
+      Name = each.value.name
+    },
+    var.enable_public_subnet_elb_tag ? {
+      "kubernetes.io/role/elb" = "1"
+    } : {}
+  )
 }
 
 resource "aws_route_table" "csk_public" {
@@ -157,8 +166,16 @@ resource "aws_subnet" "csk_private" {
     },
     var.enable_private_subnet_internal_elb_tag ? {
       "kubernetes.io/role/internal-elb" = "1"
+    } : {},
+    var.enable_public_subnet_elb_tag ? {
+      "kubernetes.io/cluster/${var.prefix}" = "shared"
     } : {}
   )
+
+  # CSK install may briefly set role/elb on the private subnet; legacy post-install removes it outside TF.
+  lifecycle {
+    ignore_changes = [tags["kubernetes.io/role/elb"]]
+  }
 }
 
 # Private Route Tables

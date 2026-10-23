@@ -19,6 +19,9 @@ create_vpc        = true
 # existing_vpc_id = "vpc-0fa61e54400f2c173"   # Required when create_vpc = false
 vpc_cidr = "10.0.0.0/16"   # Used only when create_vpc = true
 
+# enable_public_subnet_elb_tag — usually from awc-automation config/generated.terraform-tags.auto.tfvars
+# (true for legacy/tp CSK, false for cluster-manager). Manual override only when not using sync-config.
+
 # ------- Private Network infrastructure -------
 # Private subnets automatically receive kubernetes.io/role/internal-elb=1
 # for AWS Load Balancer Controller internal load balancer placement. Set
@@ -60,6 +63,9 @@ enable_private_subnet_internal_elb_tag = true
 # are needed.
 
 create_public_subnet = true
+
+# Legacy/tp CSK: enable_public_subnet_elb_tag=true (e2e auto-tfvars). Cluster-manager: leave false.
+# enable_public_subnet_elb_tag = true
 
 # public_subnet_name = "csk01-csk-public"    # Defaults to "<prefix>-csk-public"
 

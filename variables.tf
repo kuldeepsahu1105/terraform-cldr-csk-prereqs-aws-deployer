@@ -135,6 +135,12 @@ variable "public_subnets" {
   default     = []
 }
 
+variable "enable_public_subnet_elb_tag" {
+  type        = bool
+  description = "Legacy/tp CSK: kubernetes.io/role/elb=1 on public subnets and kubernetes.io/cluster/<prefix>=shared on private (e2e generated.terraform-tags.auto.tfvars). Cluster-manager CSK owns these tags — leave false."
+  default     = false
+}
+
 variable "public_route_table_name" {
   type        = string
   description = "Public Route Table name prefix"
