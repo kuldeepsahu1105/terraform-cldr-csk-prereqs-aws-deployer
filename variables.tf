@@ -137,7 +137,7 @@ variable "public_subnets" {
 
 variable "enable_public_subnet_elb_tag" {
   type        = bool
-  description = "Legacy/tp CSK: kubernetes.io/role/elb=1 on public subnets and kubernetes.io/cluster/<prefix>=shared on private (e2e generated.terraform-tags.auto.tfvars). Cluster-manager CSK owns these tags — leave false."
+  description = "Legacy/tp CSK: kubernetes.io/role/elb=1 on public subnets when create_public_subnet (e2e generated.terraform-tags.auto.tfvars). Cluster-manager CSK / apply-subnet-tags owns role/elb — leave false. Private cluster/* tags come from CSK setup (provider ignore_tags)."
   default     = false
 }
 

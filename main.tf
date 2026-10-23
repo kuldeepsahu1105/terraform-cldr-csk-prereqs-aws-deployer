@@ -100,6 +100,11 @@ resource "aws_subnet" "csk_public" {
       "kubernetes.io/role/elb" = "1"
     } : {}
   )
+
+  # Cluster-manager / post-install may add role/elb when enable_public_subnet_elb_tag=false.
+  lifecycle {
+    ignore_changes = [tags["kubernetes.io/role/elb"]]
+  }
 }
 
 resource "aws_route_table" "csk_public" {
@@ -166,12 +171,10 @@ resource "aws_subnet" "csk_private" {
     },
     var.enable_private_subnet_internal_elb_tag ? {
       "kubernetes.io/role/internal-elb" = "1"
-    } : {},
-    var.enable_public_subnet_elb_tag ? {
-      "kubernetes.io/cluster/${var.prefix}" = "shared"
     } : {}
   )
 
+  # CSK setup adds kubernetes.io/cluster/<prefix>; provider ignore_tags + no TF merge avoids drift.
   # CSK install may briefly set role/elb on the private subnet; legacy post-install removes it outside TF.
   lifecycle {
     ignore_changes = [tags["kubernetes.io/role/elb"]]

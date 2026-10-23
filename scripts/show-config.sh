@@ -43,7 +43,7 @@ else
 fi
 
 if grep -qE '^[[:space:]]*enable_public_subnet_elb_tag[[:space:]]*=[[:space:]]*true' "${PREREQS_TFVARS}" 2>/dev/null; then
-  ok "enable_public_subnet_elb_tag=true (legacy/tp — public role/elb + private cluster tag at apply)"
+  ok "enable_public_subnet_elb_tag=true (legacy/tp — public role/elb at apply; cluster tag from CSK setup)"
 elif grep -qE '^[[:space:]]*enable_public_subnet_elb_tag[[:space:]]*=[[:space:]]*false' "${PREREQS_TFVARS}" 2>/dev/null; then
   ui_note "enable_public_subnet_elb_tag=false — cluster-manager CSK tags subnets"
 else
