@@ -51,7 +51,7 @@ prereqs_print_required_tfvars_guide() {
   ui_note "[REQUIRED] tags.Owner — team or owner (not placeholder)"
   ui_note "[REVIEW] vpc_cidr · create_public_subnet"
   ui_note "[REVIEW] enable_private_subnet_internal_elb_tag=true (default) — private subnet kubernetes.io/role/internal-elb"
-  ui_note "Public kubernetes.io/role/elb is applied later by cldr-awc-e2e-automation (make apply-subnet-tags)"
+  ui_note "[REVIEW] enable_public_subnet_elb_tag — true for legacy/tp CSK (e2e auto-tfvars); false for cluster-manager"
   ui_note "Full AWC install also needs config/awc.env + product_form.template.yaml — see e2e docs/CONFIG-BEFORE-INSTALL.md"
 }
 
