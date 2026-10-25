@@ -16,6 +16,7 @@ Terraform root module that provisions the AWS VPC and supporting infrastructure 
 - [Existing VPC Mode](#existing-vpc-mode)
 - [Variable Dependencies and Conditional Logic](#variable-dependencies-and-conditional-logic)
 - [Prerequisites](#prerequisites)
+- [Pre-run Configuration Checklist](#pre-run-configuration-checklist)
 - [Quick Start](#quick-start)
 - [Input Variables](#input-variables)
 - [Outputs](#outputs)
@@ -436,49 +437,91 @@ cost_use_dynamic_pricing=true → aws CLI + jq required at plan/apply
 |---|---|
 | **IaC runtime** | Terraform `>= 1.3` or OpenTofu `>= 1.6` |
 | **AWS credentials** | Environment variables, IAM role, or SSO profile with permissions to create VPC, EC2, EFS, S3, IAM, and Route 53 resources |
-| **AWS CLI + jq** | Required when `cost_use_dynamic_pricing = true` (default) or `bastion_include_current_ip = true` with non-empty `bastion_ssh_allowed_cidrs` — used for regional pricing lookup and operator public IP discovery |
+| **AWS CLI + jq / curl** | AWS CLI + jq for dynamic cost reporting; curl for operator public IP lookup when SSH mode, current-IP inclusion, and a non-empty allowlist are enabled without an explicit operator IP |
 | **Pricing API access** | `pricing:GetProducts` (often included in read-only AWS access) when dynamic cost reporting is enabled |
 | **Parent hosted zone** | Required only when `create_public_hosted_zone = true` and `create_parent_ns_delegation = true`. Same-account delegation uses credentials in the deployment account. For a parent zone in another account, set `create_parent_ns_delegation = false` and delegate manually using `route53_public_zone_name_servers`, **or** set `parent_hosted_zone_role_arn` to assume a role in the parent account for automatic NS record creation |
 | **Downstream installers** | `csk-cluster-manager` and/or `ccf-install` for the next deployment phase |
 
 ---
 
+## Pre-run Configuration Checklist
+
+Use this checklist before the [README run sequences](../README.md#quick-start), whether using Make, direct Terraform, or the legacy single-file workflow. Only `prefix` and `aws_region` have no Terraform defaults; other values below become required by the selected workflow or must be reviewed for your environment. `terraform.tfvars.sample` is a **source template**, not a deployment-ready environment: it enables public networking, bastion, EFS, S3, IAM, and DNS even though several module defaults are off.
+
+### Files to edit and files not to edit
+
+This repository does **not** load an `.env` file. Terraform reads HCL inputs from tfvars; AWS authentication comes from the standard AWS credential chain, separately.
+
+| Workflow | Editable source and command | Before continuing |
+|---|---|---|
+| Standalone Make (recommended) | `make init-config PREFIX=coetest`, then `vi terraform.tfvars.coetest` | Initializer copies the sample, sets `prefix`, and initializes/selects workspace `coetest`. Existing files are not overwritten. Configure any backend first. |
+| Standalone direct Terraform | `cp terraform.tfvars.sample terraform.tfvars.coetest`, then `vi terraform.tfvars.coetest` | Set `prefix = "coetest"` yourself. Use workspace `coetest` and explicitly pass `-var-file=terraform.tfvars.coetest` to plan/apply; this filename is **not** auto-loaded by Terraform. |
+| Legacy single deployment | `cp terraform.tfvars.sample terraform.tfvars`, then `vi terraform.tfvars` | Terraform auto-loads this filename. Use raw Terraform in `default`, not the prefix-inferencing Make wrappers. |
+| E2E-managed deployment | Edit the authoritative configuration in the automation repository, not its generated/copied files here | This repository's helpers refer to `config/terraform.tfvars.<prefix>` and `config/generated.terraform-tags.auto.tfvars` upstream. Follow that repository's `sync-config`/prereqs workflow; a standalone wrapper here only passes its local tfvars, not an upstream auto-tfvars file. |
+| Optional S3 state backend | `cp backend.tf.example backend.tf`, then `vi backend.tf` | See backend checklist below; do this before the first init, including `make init-config`. |
+
+`coetest` is an example, not a required name. Replace it consistently in the filename, `prefix`, workspace, and `PREFIX` argument. Before copying a template, check that the destination does not already exist; reopen existing configuration instead of overwriting it. In `vi`: `i` enters insert mode; `Esc`, `:wq`, `Enter` saves and quits; `Esc`, `:q!`, `Enter` discards unsaved edits.
+
+**Do not edit generated files:** `.terraform/`, `terraform.tfstate*`, `terraform.tfstate.d/`, `<prefix>-bastion-ssh-key.pem`, `<prefix>-iam-credentials.csv`, `<prefix>-csk-prereqs.json`, `<prefix>-cost-report.txt`, or E2E `generated.*` files. Change the owning source and regenerate through its workflow. Generated Caddy snippets from the optional DNS helpers likewise come from script configuration, not hand edits to generated output. `variables.tf`, `provider.tf`, and the bootstrap template define module behavior; operator values belong in tfvars, not those files.
+
+### AWS identity and credential checklist
+
+- [ ] Choose the intended AWS account/role and ensure permissions for the **enabled** resources (VPC/EC2, EFS, S3, IAM, Route 53, and ACM as applicable). The created restricted IAM user is an output for downstream installers, not the credential used to create itself.
+- [ ] Prefer an IAM role or a named SSO profile. For a locally configured SSO profile, use `export AWS_PROFILE=your-sso-profile`, then `aws sso login --profile "$AWS_PROFILE"`. Replace the profile name; it is not supplied by this repository.
+- [ ] If your approved credential mechanism uses environment variables, verify `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and (for temporary credentials) `AWS_SESSION_TOKEN` are set through that mechanism. Remove stale environment credentials when switching to a profile; they can override profile credentials. Never place keys in tfvars, scripts, backend configuration, documentation, or shell command history.
+- [ ] Set `aws_region` in tfvars. If using `AWS_REGION` / `AWS_DEFAULT_REGION` for CLI helpers, keep them aligned; they do not replace the provider's explicit `aws_region = ...` input.
+- [ ] Run `aws sts get-caller-identity` locally to confirm account/role before plan. This is read-only but returns account identifiers; do not paste credential files or identity output into public reports.
+- [ ] Protect state, saved plans, PEM/CSV exports, and the prerequisites bundle. Check `git status --short` and `git check-ignore terraform.tfvars.coetest` before staging anything: the current `.gitignore` covers `*.tfvars`, but **not** `terraform.tfvars.<prefix>`. Keep per-prefix inputs and local `backend.tf` untracked (for example via a local Git exclude); gitignore is not a secrets vault.
+
+### Terraform input checklist
+
+Review these exact names in `vi terraform.tfvars.coetest` (or `vi terraform.tfvars` for legacy). Commented inputs can be left absent when their defaults fit; do not copy illustrative IPs, IDs, domains, or team names blindly.
+
+| Check | Names to verify/update | Requirement and expected decision |
+|---|---|---|
+| Required identity | `prefix`, `aws_region` | Unique 4–10 character prefix, matching workspace and downstream CSK/CCF/AWC resources; correct AWS region. Prefer lowercase letters/digits/hyphens for resource naming. Replace sample `phnxai`. |
+| Ownership | `owner`, `tags` (`Owner` key) | Operational review, not a Terraform-required input. Replace sample team with your owner; `tags.Owner` overrides `owner`. |
+| New/existing VPC | `create_vpc`, `existing_vpc_id`, `vpc_cidr` | New: leave `existing_vpc_id = ""` and choose non-overlapping `vpc_cidr`. Existing: set `create_vpc = false` and a real VPC ID in `aws_region`; `vpc_cidr` is ignored. Verify VPC DNS support/hostnames. |
+| Subnet topology | `private_subnets`, `public_subnets` | Each entry needs `name`, `cidr`, `az`, `tags`. Empty lists derive one subnet each in the first available AZ, **not** one per AZ. Explicitly choose free CIDRs and region-correct AZs, especially in an existing VPC; use multiple AZs if required. |
+| Connectivity | `create_public_subnet`, `create_bastion` | Public/NAT model: public tier on; bastion optional but requires public tier. VPN/DirectConnect model: both off, with routing/egress provided externally. Existing VPC with an IGW: public tier must be off with this module; it cannot reuse that IGW or place a bastion in pre-existing subnets. |
+| Subnet tags | `enable_private_subnet_internal_elb_tag`, `enable_public_subnet_elb_tag` | Private internal-ELB tag defaults true. Public ELB tag defaults false for cluster-manager; legacy/tp CSK may need true. E2E may supply the latter via generated auto-tfvars: change its source, not generated output. |
+| Optional naming | `vpc_name`, `private_subnet_name`, `public_subnet_name`, `private_route_table_name`, `public_route_table_name`, `nat_gateway_name`, `security_group_intra_name` | Leave empty for prefix-derived names, or review deliberate overrides. |
+| Bastion access | `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_private_key_file` | For SSM-only, require `create_bastion = true` and `bastion_enable_ssm = true`; no SSH key/SSH ingress is created. Otherwise `null` key path auto-generates a PEM in this module directory; a supplied path must point to your existing private key. |
+| Bastion exposure | `bastion_ssh_allowed_cidrs`, `bastion_include_current_ip`, `bastion_operator_public_ip` | For SSH mode replace **all** sample allowlist IPs with trusted CIDRs. Empty allowlist opens SSH/HTTPS to `0.0.0.0/0` even when auto-IP is true. Auto-IP only appends when allowlist is non-empty; explicit operator IPv4 bypasses lookup, but still requires `bastion_include_current_ip = true`. SSM-only does not create these SSH/HTTPS rules. |
+| Bastion sizing/image/metadata | `bastion_instance_type`, `bastion_image_name`, `bastion_image_owner`, `bastion_require_imdsv2`, `bastion_imds_hop_limit` | Optional when bastion enabled. Review image/instance compatibility (default Ubuntu 24.04 amd64), capacity/cost, and metadata policy; hop limit 1–64, usually 1 or 2 for containers needing role access. |
+| S3 | `create_s3_bucket`, `s3_bucket_name`, `s3_bucket_advanced_features` | When creating, non-empty suffix required; final name is lowercase `<prefix>-<s3_bucket_name>` and must be globally available. Advanced features require bucket creation and suffix. |
+| IAM | `create_iam_user`, `create_iam_policies`, `iam_additional_name_patterns` | Policies require user creation. Extra wildcard patterns broaden permissions: leave empty unless explicitly needed. |
+| EFS | `create_efs` | Optional; mount targets are created in this module's private subnets. |
+| DNS names/zones | `parent_hosted_zone`, `create_public_hosted_zone`, `create_private_hosted_zone` | Choose a domain you control instead of sample `clouderapartners.click`. Both zone names use `<prefix>.<parent_hosted_zone>`. Defaults create both zones, so explicitly disable unneeded zones. |
+| Parent delegation | `create_parent_ns_delegation`, `parent_hosted_zone_role_arn` | Delegation requires public zone creation. Same account: role empty. Cross-account automatic: real assumable parent-account role plus both flags true. Manual delegation: delegation false, role empty, and arrange parent NS updates separately. With public zone off, delegation must also be off. |
+| Existing DNS policy scope | `existing_public_hosted_zone_id`, `existing_private_hosted_zone_id` | When the corresponding zone is not created and IAM policies must access it, replace `ZREPLACEPUBLICHOSTEDZONEIDHERE` / `ZREPLACEPRIVATEHOSTEDZONEIDHERE` with actual zone IDs. These inputs scope IAM; they do not import/manage existing zones. |
+| ACM | `create_acm_certificate` | Optional; requires public zone creation. DNS validation also needs the child zone to be publicly delegated/resolvable, including manual delegation where selected. |
+| Local exports | `write_csk_prereqs_json`, `write_cost_report` | Default true. Decide whether installer bundle and estimate are needed; regenerate rather than editing exports. |
+| Pricing | `cost_use_dynamic_pricing`, `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, `cost_assumed_s3_storage_gb`, `cost_bastion_hourly_usd` | With report enabled, dynamic pricing needs AWS CLI, jq, and `pricing:GetProducts`; it can run during plan. Assumptions/rate must be nonnegative; fallback estimates are not quotes. `cost_pricing_region` is deprecated, not a replacement for `aws_region`. |
+| Destruction safety | `prereqs_force_destroy` | Keep false unless intentionally allowing deletion of non-empty child DNS zones/S3 buckets in a lab teardown. Not required for deployment. |
+
+### Optional backend checklist
+
+In `vi backend.tf`, replace `bucket = "REPLACE-ME-terraform-state-bucket"` with an **existing**, access-controlled state bucket; review `key`, `region`, `encrypt = true`, and `use_lockfile = true`. Backend `region` is the bucket's region, not necessarily the deployment region. Do not put AWS secrets in this file; backend authentication also uses the AWS credential chain. The template's native S3 locking needs **Terraform >= 1.10**; the module minimum and CI's Terraform 1.9.8 are insufficient for that template. Do not assume OpenTofu 1.6 supports it.
+
+For a fresh environment, configure before `terraform init`. For an existing state, back it up securely and deliberately run `terraform init -migrate-state` after editing; review migration prompts. Do not use migration as a validation command. Without a backend block, state is local (named workspaces use `terraform.tfstate.d/<prefix>/`); remote workspace state layout is backend-specific.
+
+### Validation and execution order
+
+1. Edit sources and complete the identity/input/backend checks above. Ensure the intended workspace and prefix match; avoid leaving an unrelated `terraform.tfvars` or `*.auto.tfvars` beside per-prefix inputs, because Terraform auto-loads those too.
+2. For configuration-only checks without backend initialization, use the existing CI sequence: `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`. Init downloads providers/modules and updates local initialization data; it does not provision AWS resources. Validate checks configuration, **not** your selected tfvars, identity, CIDR availability, or permissions. Use a separate clean checkout for backend-disabled checks on an already initialized deployment.
+3. Follow the [README workflow](../README.md#quick-start): normal `terraform init`, then create/select the intended workspace (Make handles this). Make users can run `make show-config PREFIX=coetest`, `make fmt-check`, and `make validate PREFIX=coetest`. **`make validate` runs normal init**, not CI's backend-disabled init.
+4. Review `make show-config` output as a convenience check, not exhaustive validation: it initializes/selects a workspace, uses simple text matching, and may flag owner/domain/CIDR fields even when a feature is disabled. It does not reliably detect copied sample IPs or every placeholder/flag mismatch; use the conditional checklist above. For valid configurations it rejects, use direct Terraform after manual review rather than inventing values to satisfy the helper.
+5. Run `make plan PREFIX=coetest` or `terraform plan -var-file=terraform.tfvars.coetest` and inspect it. Plan is **not offline**: it reads AWS and may call operator-IP/pricing services, but does not apply infrastructure changes. Reconfirm account, region, workspace, CIDRs, ingress, DNS ownership, enabled resources, and unexpected replacements/deletions.
+6. Only after review, run the matching apply command. Keep `TF_AUTO_APPROVE` unset or `no` for interactive review. Retrieve outputs from the same workspace; securely hand generated artifacts to downstream installers. Do not print the credentials CSV, private key, or full state/JSON outputs into shared logs.
+
+No dedicated Markdown test suite is configured here. The CI checks above validate Terraform/shell sources; `make docs` generates `docs/terraform-docs.md`, not this handwritten checklist.
+
 ## Quick Start
 
-### 1. Clone and configure variables
+Use the maintained [README Quick Start](../README.md#quick-start) for the Make, direct per-prefix, and legacy command sequences, after completing the [pre-run checklist](#pre-run-configuration-checklist).
 
-```bash
-cp terraform.tfvars.sample terraform.tfvars
-```
-
-Edit `terraform.tfvars` with your environment-specific values. See [Input Variables](#input-variables) and [Example Configuration](#example-configuration).
-
-### 2. (Optional) Use a dedicated Terraform workspace
-
-Use workspaces to manage multiple independent deployments from the same code:
-
-```bash
-terraform workspace list
-terraform workspace new <prefix-or-env-name>
-```
-
-### 3. Initialise, plan, and apply
-
-```bash
-terraform init
-terraform plan
-terraform apply
-```
-
-Or use the included Makefile:
-
-```bash
-make init
-make plan
-make apply
-```
-
-### 4. Collect outputs for downstream installers
+### Collect outputs for downstream installers
 
 ```bash
 terraform output vpc_id
@@ -1133,11 +1176,16 @@ GitHub Actions (`.github/workflows/terraform.yml`) runs on push/PR to `main`: `t
 
 ### Remote state backend (optional)
 
-For team or production use, copy `backend.tf.example` to `backend.tf`, set your S3 bucket values, and migrate state:
+Before using this template, complete the [backend checklist](#optional-backend-checklist), including Terraform >= 1.10 for native S3 locking.
+
+For team or production use, configure the backend before initialization:
 
 ```bash
 cp backend.tf.example backend.tf
-terraform init -migrate-state
+vi backend.tf
+terraform init
+# For an intentional existing-state migration instead, after a secure backup:
+# terraform init -migrate-state
 ```
 
 Uses S3 native locking (`use_lockfile = true`; requires Terraform `>= 1.10`).
@@ -1146,15 +1194,33 @@ Uses S3 native locking (`use_lockfile = true`; requires Terraform `>= 1.10`).
 
 ## Optional helper scripts (`scripts/`)
 
-Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not invoked by this module). Edit the config block at the top of each script before use.
+Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not invoked by this module). They do not load tfvars or an `.env` file. Edit only the selected script's source configuration; do not run these in parallel with Terraform managing the same zones/records.
 
-| Script | Purpose |
-|---|---|
-| `hosted_zone_creation.sh` | Create public/private hosted zones and parent NS delegation |
-| `ccf_dns_pub.sh` | Public Route 53 A records and bastion Caddy config for CCF services |
-| `ccf_dns_prv.sh` | Private Route 53 records for CCF internal services |
-| `awc_dns_caddy.sh` | AWC DNS and Caddy configuration on the bastion |
-| `awc_ds_record_creation.sh` | AWC data services (DS) DNS record and Caddyfile creation |
+| Edit command | Required environment-specific review | Optional/derived values |
+|---|---|---|
+| `vi scripts/hosted_zone_creation.sh` | `AWS_REGION`, `HOSTED_ZONE_NAME`, `VPC_ID`, `VPC_REGION`; confirm parent zone ownership and VPC association | `PARENT_HOSTED_ZONE`, `PARENT_HOSTED_ZONE_ID` may be auto-detected when empty. Leave generated `CALLER_REFERENCE`, result IDs, and `NS_RECORDS` alone. |
+| `vi scripts/ccf_dns_pub.sh` | `BASE_DOMAIN`, `PREFIX`, `BASTION_IP`, `NLB_DNS`, `RECORDS` | `HOSTED_ZONE_ID` may be auto-discovered; review `TTL`, `CADDY_FILE_NAME`, `CADDY_OUT_DIR`. `CLUSTER_DOMAIN` is derived. |
+| `vi scripts/ccf_dns_prv.sh` | `BASE_DOMAIN`, `PREFIX`, `REGION`, `NLB_DNS`, `RECORDS`; confirm private zone is associated with the intended VPC | `PRIVATE_HOSTED_ZONE_ID`, `NLB_HOSTED_ZONE_ID` may be discovered when empty. `CLUSTER_DOMAIN` is derived. |
+| `vi scripts/awc_dns_caddy.sh` | `DOMAIN`, `PREFIX`, `BASTION_IP`, `ELB`, `RECORDS` | `HOSTED_ZONE_ID` may be discovered; review `TTL`, `CADDY_FILE_NAME`, `CADDY_OUT_DIR`. `CLUSTER_DOMAIN` is derived. |
+| `vi scripts/awc_ds_record_creation.sh` | `DOMAIN`, `PREFIX`, `BASTION_IP`, `CAI_ING_NLB`, `CDE_ING_NLB`, `CDF_ING_NLB`, `CDV_ING_NLB`, `CDX_ING_NLB`, `CLE_ING_NLB`, `COS_ING_NLB`, `CSA_ING_NLB`, `CSM_ING_NLB`, `CWO_ING_NLB`; review `SERVICE_ELB`, `SERVICE_CLUSTER`, `SERVICE_RECORDS` for intended services | `HOSTED_ZONE_ID` may be discovered; review `TTL`, `CADDY_OUT_DIR`. |
+
+These scripts' `PREFIX` values are hostname/service labels (for example `ccf` or `awc`), not automatically the Terraform deployment prefix: verify the resulting FQDNs against the installed cluster. Replace hardcoded sample IPs/NLB hostnames/domains with actual outputs; do not rely on shell exports to override assignments in the config block. Only the `${HOSTED_ZONE_ID:-}`-style fields explicitly preserve environment overrides. Confirm auto-discovered zone IDs, public/private type, AWS account, and region before allowing writes.
+
+Use Bash 4.4+ for consistency with the operator tools (DS also uses associative arrays), AWS CLI credentials from the [identity checklist](#aws-identity-and-credential-checklist), and jq for record/Caddy helpers. Check syntax and preview **only the chosen helper** first:
+
+```bash
+for script in scripts/hosted_zone_creation.sh scripts/ccf_dns_pub.sh scripts/ccf_dns_prv.sh scripts/awc_dns_caddy.sh scripts/awc_ds_record_creation.sh; do
+  bash -n "$script" || exit 1
+done
+
+bash scripts/hosted_zone_creation.sh --dry-run
+bash scripts/ccf_dns_pub.sh all --dry-run
+bash scripts/ccf_dns_prv.sh --dry-run
+bash scripts/awc_dns_caddy.sh all --dry-run
+bash scripts/awc_ds_record_creation.sh all --dry-run
+```
+
+Dry runs may still query AWS; they are not offline tests. Inspect the resolved zones, records, and proxy targets before a separate authorized write run. `route53`, `caddy`, and `all` select the public/DS helpers' operation; Caddy modes generate local files under `CADDY_OUT_DIR` (or `--out-dir`), so run on the intended host and verify destination permissions. Do not hand-edit generated snippets or treat preview success as proof of network reachability.
 
 Prefer this module's Terraform variables (`create_public_hosted_zone`, `create_private_hosted_zone`, etc.) for new CSK/CCF prerequisite deployments.
 
