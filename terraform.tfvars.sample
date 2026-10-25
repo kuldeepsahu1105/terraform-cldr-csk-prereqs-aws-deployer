@@ -105,7 +105,7 @@ bastion_ssm_only           = false   # true = no SSH key/rules; connect via SSM 
 
 write_csk_prereqs_json = true        # Writes <prefix>-csk-prereqs.json locally after apply
 write_cost_report      = true        # Writes <prefix>-cost-report.txt with cost estimates
-cost_use_dynamic_pricing = true      # Query AWS Price List API for var.aws_region (needs aws CLI + jq)
+cost_use_dynamic_pricing = true      # Legacy live AWS Price List API (aws CLI + jq); offline v1: make cost-report
 
 # Cost report assumptions (used when write_cost_report = true)
 # cost_assumed_nat_data_gb_month = 100

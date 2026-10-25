@@ -36,6 +36,8 @@ ui_target "make ice-bastion PREFIX=<name>" "Interactive EC2 Instance Connect"
 ui_target "make ssm-bastion PREFIX=<name>" "Interactive SSM Session Manager"
 
 ui_section "Docs & hygiene"
+ui_target "make cost-report PREFIX=<name> INVENTORY=... PRICES=... COST_CONFIG=..." "Offline v1 cost artifacts; optional BILLING=...; docs/cost-report.md"
+ui_target "make test-cost-report" "Offline cost export/reconciliation tests"
 ui_target "make docs" "Regenerate docs/terraform-docs.md"
 ui_target "make help-more" "This page"
 
