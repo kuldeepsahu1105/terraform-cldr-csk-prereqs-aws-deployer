@@ -17,6 +17,7 @@ variable "private_subnets" {
 variable "enable_private_subnet_internal_elb_tag" { type = bool }
 variable "private_route_table_name" { type = string }
 variable "create_public_subnet" { type = bool }
+variable "enable_public_subnet_elb_tag" { type = bool }
 variable "public_subnet_name" { type = string }
 variable "public_subnets" {
   type = list(object({

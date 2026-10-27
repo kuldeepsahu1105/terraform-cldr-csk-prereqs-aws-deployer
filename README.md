@@ -13,6 +13,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | If you want to… | Jump to |
 |---|---|
 | Deploy in ~5 minutes | [Quick Start](#quick-start) |
+| Edit configuration before running | [Pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) |
 | Pick VPN vs public internet | [Deployment models](#deployment-models) |
 | Use an existing VPC | [Existing VPC mode](#existing-vpc-mode) |
 | See what Terraform creates | [What gets created](#what-gets-created) |
@@ -26,42 +27,56 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 
 ## Quick Start
 
-**Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with VPC/EC2/EFS/S3/IAM/Route 53 permissions, and optionally AWS CLI + jq when using dynamic cost pricing or operator IP auto-detection.
+**Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for dynamic cost pricing, and curl for operator IP auto-detection. The optional S3 backend template needs Terraform `>= 1.10`.
+
+**Before any plan/apply:** follow the [pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) for AWS authentication, actual input names, conditional settings, backend setup, and generated-file handling. This module uses **Terraform `.tfvars` files, not an `.env` file**. The sample enables chargeable optional resources; do not run it unchanged. Examples below use `coetest` as a concrete prefix: replace it consistently with your own unique 4–10 character prefix.
 
 ### Recommended — Makefile + per-prefix workspace
 
 One environment per `PREFIX`. The Makefile **auto-creates or selects** a Terraform workspace named `<PREFIX>` on `init-config`, `init`, `plan`, and `apply` — so state is isolated per deployment.
+
+The wrappers need Bash 4.4+ (`mapfile -d`; macOS's bundled Bash 3.2 is insufficient) and a `terraform` executable on `PATH`. For OpenTofu-only installations, use the direct flow with `tofu` in place of `terraform`.
 
 ```bash
 git clone <this-repo>
 cd terraform-cldr-csk-prereqs-deployer
 
 make help
-make init-config PREFIX=<name>
-# Edit terraform.tfvars.<name> — prefix, aws_region, bastion/DNS/Owner
+make init-config PREFIX=coetest
+vi terraform.tfvars.coetest
+# Complete the linked checklist before continuing.
 
-make show-config PREFIX=<name>
-make plan PREFIX=<name>
-make apply PREFIX=<name>
+make show-config PREFIX=coetest
+make fmt-check
+make validate PREFIX=coetest
+make plan PREFIX=coetest
+# Review the plan and confirm the account, workspace, and intended resources.
+make apply PREFIX=coetest
 ```
+
+In `vi`, press `i` to edit, then `Esc`, `:wq`, `Enter` to save and quit; `Esc`, `:q!`, `Enter` quits without saving. `make init-config` initializes the backend and creates/selects a workspace but does not provision infrastructure. Configure an optional backend **before** running it.
 
 ### Direct Terraform commands (per-prefix workspace)
 
 Use this if you prefer raw Terraform. **Create a workspace named after your prefix** so each deployment gets its own state file.
 
 ```bash
-cp terraform.tfvars.sample terraform.tfvars.<name>
-# Edit prefix, aws_region, and feature flags in terraform.tfvars.<name>
+cp terraform.tfvars.sample terraform.tfvars.coetest
+vi terraform.tfvars.coetest
+# Set prefix = "coetest" and complete the linked checklist.
 
 terraform init
 
 # Dedicated workspace per deployment (same as PREFIX in Make)
 terraform workspace list
-terraform workspace new <name>      # first time for this prefix
-# terraform workspace select <name> # use when the workspace already exists
+terraform workspace new coetest      # first time for this prefix
+# terraform workspace select coetest # use when the workspace already exists
 
-terraform plan  -var-file=terraform.tfvars.<name>
-terraform apply -var-file=terraform.tfvars.<name>
+terraform fmt -check -recursive
+terraform validate
+terraform plan  -var-file=terraform.tfvars.coetest
+# Review the plan before authorizing apply.
+terraform apply -var-file=terraform.tfvars.coetest
 ```
 
 Or run `make init-config PREFIX=<name>` first — it creates `terraform.tfvars.<name>` **and** runs `terraform workspace new <name>` (or selects it if it already exists) — then use the Terraform commands above.
@@ -70,18 +85,20 @@ Or run `make init-config PREFIX=<name>` first — it creates `terraform.tfvars.<
 
 ### Legacy single-file flow (`terraform.tfvars` only)
 
-For a **single** deployment with one shared `terraform.tfvars` and no `PREFIX=` / workspace switching. Terraform stays on the built-in **`default`** workspace unless you change it manually — that is why this path is labeled “default workspace”. It still works, but does not isolate state when you add a second environment later.
+For a **single** deployment with one shared `terraform.tfvars`, use raw Terraform and explicitly select **`default`**. This does not isolate state when you add a second environment later. Do not use the Make wrappers for this legacy path: they infer `PREFIX` from the active workspace or `terraform.tfvars` and may then require `terraform.tfvars.<prefix>`.
 
 ```bash
 cp terraform.tfvars.sample terraform.tfvars
-# edit terraform.tfvars
+vi terraform.tfvars
+# Complete the linked checklist.
 
 terraform init
+terraform workspace select default
+terraform fmt -check -recursive
+terraform validate
 terraform plan
+# Review the plan before authorizing apply.
 terraform apply
-
-# Or via Make (no PREFIX — uses default workspace):
-make init && make plan && make apply
 ```
 
 For multiple environments, use the **per-prefix workspace** flow above instead of sharing `default`.
@@ -91,7 +108,7 @@ For multiple environments, use the **per-prefix workspace** flow above instead o
 ```bash
 # 1. Structured bundle for downstream installers (default: on)
 terraform output -raw csk_prereqs_json_file
-cat ./<prefix>-csk-prereqs.json
+# Hand the generated file to the installer securely; do not edit it.
 
 # 2. Connect to bastion (when create_bastion = true)
 terraform output -raw bastion_ssm_connect_command
@@ -162,7 +179,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_public_subnet` | IGW, public subnets, NAT Gateways, EIPs |
 | `create_bastion` | Ubuntu 24.04 EC2 jump host, SSH key (optional), SSM profile |
 | `create_efs` | Encrypted EFS + mount targets in every private subnet |
-| `create_s3_bucket` | `ccf-<prefix>-<name>` bucket for artifacts/backups |
+| `create_s3_bucket` | `<prefix>-<s3_bucket_name>` bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
 | `create_iam_user` + `create_iam_policies` | Scoped IAM user + 4 CCF/CSK policies + local credentials CSV |
 | `create_public_hosted_zone` | Public Route 53 zone `<prefix>.<parent>` |
@@ -245,7 +262,7 @@ flowchart TB
 
         subgraph OptionalAWS["Optional AWS services"]
             EFS["EFS + mount targets"]
-            S3["S3 ccf-&lt;prefix&gt;-&lt;name&gt;"]
+            S3["S3 &lt;prefix&gt;-&lt;s3_bucket_name&gt;"]
             R53P["Route 53 public zone"]
             R53V["Route 53 private zone"]
             ACM["ACM wildcard cert"]
@@ -708,7 +725,7 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 
 | When | Then |
 |---|---|
-| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `ccf-<prefix>-<name>` |
+| `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `<prefix>-<s3_bucket_name>` |
 | `s3_bucket_advanced_features = true` | S3 bucket must exist |
 | `create_iam_policies = true` | `create_iam_user = true` |
 | `create_parent_ns_delegation = true` | `create_public_hosted_zone = true` |
@@ -722,12 +739,12 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 
 ## Input variables
 
-Only **`prefix`** and **`aws_region`** are required. Everything else has sensible defaults in `terraform.tfvars.sample`.
+Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The sample overrides several module defaults; review the [conditional input checklist](docs/README-full-reference.md#terraform-input-checklist) before using it.
 
 | Group | Key variables | Default highlights |
 |---|---|---|
 | **VPC** | `create_vpc`, `existing_vpc_id`, `vpc_cidr` | New VPC `10.0.0.0/16` |
-| **Subnets** | `private_subnets`, `create_public_subnet`, `public_subnets` | One private subnet per AZ |
+| **Subnets** | `private_subnets`, `create_public_subnet`, `public_subnets` | One private subnet in the first available AZ |
 | **Bastion** | `create_bastion`, `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_allowed_cidrs` | SSM on; bastion off by default |
 | **Storage** | `create_efs`, `create_s3_bucket`, `s3_bucket_name`, `s3_bucket_advanced_features` | Off by default |
 | **IAM** | `create_iam_user`, `create_iam_policies`, `iam_additional_name_patterns` | Off by default |
@@ -783,7 +800,7 @@ Only **`prefix`** and **`aws_region`** are required. Everything else has sensibl
 | Variable | Default | Description |
 |---|---|---|
 | `create_s3_bucket` | `false` | Artifact bucket |
-| `s3_bucket_name` | `""` | Suffix → `ccf-<prefix>-<name>` |
+| `s3_bucket_name` | `""` | Suffix → `<prefix>-<s3_bucket_name>` |
 | `s3_bucket_advanced_features` | `false` | Versioning, SSE, lifecycle |
 | `create_iam_user` | `false` | Restricted deployer user |
 | `create_iam_policies` | `false` | Four scoped policies |
@@ -845,13 +862,13 @@ terraform destroy -var-file=terraform.tfvars.<name>
 
 **CI:** GitHub Actions on push/PR — fmt check, validate, shellcheck.
 
-**Remote state:** Copy `backend.tf.example` → `backend.tf`, then `terraform init -migrate-state`.
+**Remote state:** See the [backend checklist](docs/README-full-reference.md#optional-backend-checklist) before copying/editing `backend.tf.example`. Use normal init for a new backend; `terraform init -migrate-state` is an intentional existing-state migration, not a preflight check.
 
 ---
 
 ## Optional helper scripts (`scripts/`)
 
-Manual DNS/Route 53 helpers — **not** invoked by Terraform. Edit the config block at the top of each script.
+Manual DNS/Route 53 helpers — **not** invoked by Terraform. Follow the [helper configuration checklist and dry-run commands](docs/README-full-reference.md#optional-helper-scripts-scripts) before use; these scripts contain environment-specific sample values.
 
 | Script | Purpose |
 |---|---|

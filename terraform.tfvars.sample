@@ -58,6 +58,9 @@ create_public_subnet = true
 ### Leave the examples commented to create one /24 public subnet in the first available AZ.
 ### Uncomment the full public_subnets example only when defining custom public subnet CIDRs/AZs.
 # public_subnet_name = "csk01-csk-public" # Optional override; empty/commented uses "<prefix>-csk-public".
+### Legacy/tp CSK: set enable_public_subnet_elb_tag = true; cluster-manager CSK should leave it false.
+### Automation normally supplies this through generated.terraform-tags.auto.tfvars.
+# enable_public_subnet_elb_tag = true
 # public_subnets = [
 #   {
 #     name = "csk01-csk-public-01"

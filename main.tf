@@ -20,6 +20,7 @@ module "network" {
   enable_private_subnet_internal_elb_tag = var.enable_private_subnet_internal_elb_tag
   private_route_table_name               = var.private_route_table_name
   create_public_subnet                   = var.create_public_subnet
+  enable_public_subnet_elb_tag           = var.enable_public_subnet_elb_tag
   public_subnet_name                     = var.public_subnet_name
   public_subnets                         = var.public_subnets
   public_route_table_name                = var.public_route_table_name

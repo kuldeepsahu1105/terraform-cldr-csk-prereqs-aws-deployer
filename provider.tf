@@ -40,6 +40,11 @@ terraform {
 
 provider "aws" {
   region = var.aws_region
+
+  # CSK setup may add kubernetes.io/cluster/<name>=shared on private subnets; prereqs TF only manages internal-elb.
+  ignore_tags {
+    key_prefixes = ["kubernetes.io/cluster/"]
+  }
 }
 
 provider "aws" {

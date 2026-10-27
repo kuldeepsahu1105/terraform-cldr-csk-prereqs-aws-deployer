@@ -42,6 +42,14 @@ else
   ui_note "enable_private_subnet_internal_elb_tag not set — defaults to true in variables.tf"
 fi
 
+if grep -qE '^[[:space:]]*enable_public_subnet_elb_tag[[:space:]]*=[[:space:]]*true' "${PREREQS_TFVARS}" 2>/dev/null; then
+  ok "enable_public_subnet_elb_tag=true (legacy/tp — public role/elb at apply; cluster tag from CSK setup)"
+elif grep -qE '^[[:space:]]*enable_public_subnet_elb_tag[[:space:]]*=[[:space:]]*false' "${PREREQS_TFVARS}" 2>/dev/null; then
+  ui_note "enable_public_subnet_elb_tag=false — cluster-manager CSK tags subnets"
+else
+  ui_note "enable_public_subnet_elb_tag not set — defaults to false (e2e sets true for legacy/tp)"
+fi
+
 [[ -n "${prefix}" && "${prefix}" != "phnxai" && "${prefix}" != "your-prefix" ]] \
   && ok "prefix=${prefix}" || warn "prefix still template or empty — set a unique 4–10 char prefix"
 
