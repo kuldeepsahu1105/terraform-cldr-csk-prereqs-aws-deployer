@@ -530,7 +530,8 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
       "s3:PutObjectTagging",
       "s3:GetObject",
       "s3:GetObjectVersion",
-      "s3:DeleteObject"
+      "s3:DeleteObject",
+      "s3:ListMultipartUploadParts"
     ]
 
     resources = [

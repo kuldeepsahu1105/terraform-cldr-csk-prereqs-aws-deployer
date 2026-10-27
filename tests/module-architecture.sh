@@ -28,16 +28,62 @@ grep -q 'module.network.aws_vpc.csk' moved.tf
 grep -q 'module.identity.local_file.credentials_csv' moved.tf
 grep -q 'module.bastion.local_sensitive_file.bastion_pem_file' moved.tf
 
-s3_multipart_list_count="$(
+read -r bucket_action_total bucket_action_in_bucket object_action_total object_action_in_object \
+  bucket_resource_in_bucket object_resource_in_bucket bucket_resource_in_object object_resource_in_object < <(
   awk '
-    /sid = "AllowBucketList"/ { in_bucket_list = 1 }
-    /sid = "AllowObjectReadWrite"/ { in_bucket_list = 0 }
-    in_bucket_list && /"s3:ListBucketMultipartUploads"/ { count++ }
-    END { print count + 0 }
+    /sid = "AllowBucketList"/ { statement = "bucket" }
+    /sid = "AllowObjectReadWrite"/ { statement = "object" }
+
+    /"s3:ListBucketMultipartUploads"/ {
+      bucket_action_total++
+      if (statement == "bucket") bucket_action_in_bucket++
+    }
+
+    /"s3:ListMultipartUploadParts"/ {
+      object_action_total++
+      if (statement == "object") object_action_in_object++
+    }
+
+    /^[[:space:]]*var\.s3_bucket_arn[[:space:]]*$/ {
+      if (statement == "bucket") bucket_resource_in_bucket++
+      if (statement == "object") bucket_resource_in_object++
+    }
+
+    /"\$\{var\.s3_bucket_arn\}\/\*"/ {
+      if (statement == "bucket") object_resource_in_bucket++
+      if (statement == "object") object_resource_in_object++
+    }
+
+    END {
+      print bucket_action_total + 0,
+        bucket_action_in_bucket + 0,
+        object_action_total + 0,
+        object_action_in_object + 0,
+        bucket_resource_in_bucket + 0,
+        object_resource_in_bucket + 0,
+        bucket_resource_in_object + 0,
+        object_resource_in_object + 0
+    }
   ' modules/identity/main.tf
-)"
-test "$s3_multipart_list_count" -eq 1 || {
-  printf 'AllowBucketList must include s3:ListBucketMultipartUploads exactly once\n' >&2
+)
+
+test "$bucket_action_total" -eq 1 && test "$bucket_action_in_bucket" -eq 1 || {
+  printf 's3:ListBucketMultipartUploads must appear exactly once in AllowBucketList\n' >&2
+  exit 1
+}
+
+test "$object_action_total" -eq 1 && test "$object_action_in_object" -eq 1 || {
+  printf 's3:ListMultipartUploadParts must appear exactly once in AllowObjectReadWrite\n' >&2
+  exit 1
+}
+
+test "$bucket_resource_in_bucket" -eq 1 && test "$object_resource_in_bucket" -eq 0 || {
+  printf 'AllowBucketList must be scoped only to var.s3_bucket_arn\n' >&2
+  exit 1
+}
+
+test "$bucket_resource_in_object" -eq 0 && test "$object_resource_in_object" -eq 1 || {
+  printf 'AllowObjectReadWrite must be scoped only to ${var.s3_bucket_arn}/*\n' >&2
   exit 1
 }
 
