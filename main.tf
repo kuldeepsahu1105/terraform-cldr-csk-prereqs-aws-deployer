@@ -1,252 +1,111 @@
-# Copyright 2025 Cloudera, Inc.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-data "aws_availability_zones" "csk" {
-  state = "available"
-}
-
-data "aws_partition" "current" {}
-
-data "aws_vpc" "existing" {
-  count = var.create_vpc ? 0 : 1
-
-  id = var.existing_vpc_id
-}
-
 locals {
-  vpc_id   = var.create_vpc ? aws_vpc.csk[0].id : data.aws_vpc.existing[0].id
-  vpc_cidr = var.create_vpc ? aws_vpc.csk[0].cidr_block : data.aws_vpc.existing[0].cidr_block
-
-  vpc_name        = var.vpc_name != "" ? var.vpc_name : "${var.prefix}-csk-vpc"
-  nat_name        = var.nat_gateway_name != "" ? var.nat_gateway_name : "${var.prefix}-csk-nat"
-  rt_public_name  = var.public_route_table_name != "" ? var.public_route_table_name : "${var.prefix}-csk-public"
-  rt_private_name = var.private_route_table_name != "" ? var.private_route_table_name : "${var.prefix}-csk-private"
-  sg_intra_name   = var.security_group_intra_name != "" ? var.security_group_intra_name : "${var.prefix}-csk-intra"
-
-  public_subnet_name = var.public_subnet_name != "" ? var.public_subnet_name : "${var.prefix}-csk-public"
-  public_subnets = length(var.public_subnets) > 0 ? var.public_subnets : tolist([{
-    name = "${local.public_subnet_name}-01"
-    cidr = cidrsubnet(local.vpc_cidr, 8, 0)
-    az   = data.aws_availability_zones.csk.names[0]
-    tags = {}
-  }])
-
-  private_subnet_name = var.private_subnet_name != "" ? var.private_subnet_name : "${var.prefix}-csk-private"
-  private_subnets = length(var.private_subnets) > 0 ? var.private_subnets : tolist([{
-    name = "${local.private_subnet_name}-01"
-    cidr = cidrsubnet(local.vpc_cidr, 8, 1)
-    az   = data.aws_availability_zones.csk.names[0]
-    tags = {}
-  }])
-
-  s3_bucket_full_name = var.s3_bucket_name != "" ? lower("${var.prefix}-${var.s3_bucket_name}") : ""
-  iam_user_name       = "${var.prefix}-csk-ccf-awc-restricted"
-  efs_name            = "${var.prefix}-ccf-awc-efs"
   common_tags         = merge({ Owner = var.owner }, var.tags)
+  public_subnets      = values(module.network.public_subnets)
+  private_subnets     = values(module.network.private_subnets)
+  s3_bucket_full_name = var.s3_bucket_name != "" ? lower("${var.prefix}-${var.s3_bucket_name}") : ""
 }
 
-# ------- VPC -------
+module "network" {
+  source = "./modules/network"
 
-resource "aws_vpc" "csk" {
-  count = var.create_vpc ? 1 : 0
-
-  cidr_block           = var.vpc_cidr
-  enable_dns_hostnames = true
-  enable_dns_support   = true
-
-  tags = merge(local.common_tags, { Name = local.vpc_name })
+  prefix                                 = var.prefix
+  owner                                  = var.owner
+  tags                                   = var.tags
+  vpc_name                               = var.vpc_name
+  create_vpc                             = var.create_vpc
+  existing_vpc_id                        = var.existing_vpc_id
+  vpc_cidr                               = var.vpc_cidr
+  private_subnet_name                    = var.private_subnet_name
+  private_subnets                        = var.private_subnets
+  enable_private_subnet_internal_elb_tag = var.enable_private_subnet_internal_elb_tag
+  private_route_table_name               = var.private_route_table_name
+  create_public_subnet                   = var.create_public_subnet
+  enable_public_subnet_elb_tag           = var.enable_public_subnet_elb_tag
+  public_subnet_name                     = var.public_subnet_name
+  public_subnets                         = var.public_subnets
+  public_route_table_name                = var.public_route_table_name
+  nat_gateway_name                       = var.nat_gateway_name
+  security_group_intra_name              = var.security_group_intra_name
 }
 
-# ------- AWS Public Network infrastructure -------
-# Only created when create_public_subnet = true (i.e. no VPN/DirectConnect).
-# Provides: Internet Gateway, public subnets, and NAT Gateways for private
-# subnet outbound internet access. Bastion nodes can also be placed here.
+module "storage" {
+  source = "./modules/storage"
 
-resource "aws_internet_gateway" "csk" {
-  count = var.create_public_subnet ? 1 : 0
-
-  vpc_id = local.vpc_id
-
-  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-igw" })
+  prefix                      = var.prefix
+  common_tags                 = local.common_tags
+  create_s3_bucket            = var.create_s3_bucket
+  s3_bucket_name              = var.s3_bucket_name
+  s3_bucket_advanced_features = var.s3_bucket_advanced_features
+  prereqs_force_destroy       = var.prereqs_force_destroy
 }
 
-# Public Subnets
-resource "aws_subnet" "csk_public" {
-  for_each = var.create_public_subnet ? { for idx, subnet in local.public_subnets : idx => subnet } : {}
+module "dns" {
+  source = "./modules/dns"
 
-  vpc_id                  = local.vpc_id
-  cidr_block              = each.value.cidr
-  map_public_ip_on_launch = true
-  availability_zone       = each.value.az
-
-  tags = merge(
-    local.common_tags,
-    each.value.tags,
-    {
-      Name = each.value.name
-    },
-    var.enable_public_subnet_elb_tag ? {
-      "kubernetes.io/role/elb" = "1"
-    } : {}
-  )
-
-  # Cluster-manager / post-install may add role/elb when enable_public_subnet_elb_tag=false.
-  lifecycle {
-    ignore_changes = [tags["kubernetes.io/role/elb"]]
+  providers = {
+    aws        = aws
+    aws.parent = aws.parent
   }
+
+  prefix                      = var.prefix
+  common_tags                 = local.common_tags
+  vpc_id                      = module.network.vpc_id
+  parent_hosted_zone          = var.parent_hosted_zone
+  create_public_hosted_zone   = var.create_public_hosted_zone
+  create_parent_ns_delegation = var.create_parent_ns_delegation
+  parent_hosted_zone_role_arn = var.parent_hosted_zone_role_arn
+  create_private_hosted_zone  = var.create_private_hosted_zone
+  create_acm_certificate      = var.create_acm_certificate
+  prereqs_force_destroy       = var.prereqs_force_destroy
 }
 
-resource "aws_route_table" "csk_public" {
-  for_each = var.create_public_subnet ? { for idx, subnet in local.public_subnets : idx => subnet } : {}
+module "efs" {
+  source = "./modules/efs"
 
-  vpc_id = local.vpc_id
-
-  tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_public_name, index(local.public_subnets, each.value) + 1) })
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.csk[0].id
-  }
+  prefix          = var.prefix
+  common_tags     = local.common_tags
+  create_efs      = var.create_efs
+  vpc_id          = module.network.vpc_id
+  vpc_cidr        = module.network.vpc_cidr
+  private_subnets = module.network.private_subnets
 }
 
-# Public Route Table Associations
-resource "aws_route_table_association" "csk_public" {
-  for_each = { for idx, subnet in aws_subnet.csk_public : idx => subnet }
+module "bastion" {
+  source = "./modules/bastion"
 
-  subnet_id      = each.value.id
-  route_table_id = aws_route_table.csk_public[each.key].id
+  prefix                          = var.prefix
+  aws_region                      = var.aws_region
+  common_tags                     = local.common_tags
+  vpc_id                          = module.network.vpc_id
+  public_subnet_id                = try(module.network.public_subnets["0"].id, "")
+  intra_cluster_security_group_id = module.network.intra_cluster_security_group_id
+  root_path                       = path.root
+  create_bastion                  = var.create_bastion
+  bastion_instance_type           = var.bastion_instance_type
+  bastion_image_name              = var.bastion_image_name
+  bastion_image_owner             = var.bastion_image_owner
+  bastion_ssh_private_key_file    = var.bastion_ssh_private_key_file
+  bastion_ssh_allowed_cidrs       = var.bastion_ssh_allowed_cidrs
+  bastion_include_current_ip      = var.bastion_include_current_ip
+  bastion_operator_public_ip      = var.bastion_operator_public_ip
+  bastion_enable_ssm              = var.bastion_enable_ssm
+  bastion_ssm_only                = var.bastion_ssm_only
+  bastion_require_imdsv2          = var.bastion_require_imdsv2
+  bastion_imds_hop_limit          = var.bastion_imds_hop_limit
 }
 
-# ------- AWS Private Networking infrastructure -------
+module "identity" {
+  source = "./modules/identity"
 
-# Network Gateways (NAT)
-# One NAT Gateway per public subnet, used by private subnets for outbound
-# internet access (e.g. pulling container images from public registries).
-resource "aws_eip" "csk" {
-  for_each = var.create_public_subnet ? { for idx, subnet in local.public_subnets : idx => subnet } : {}
-
-  domain = "vpc"
-
-  tags = merge(local.common_tags, { Name = format("%s-%02d", local.nat_name, index(local.public_subnets, each.value) + 1) })
-}
-
-resource "aws_nat_gateway" "csk" {
-  for_each = var.create_public_subnet ? { for idx, subnet in aws_subnet.csk_public : idx => subnet } : {}
-
-  subnet_id         = each.value.id
-  allocation_id     = aws_eip.csk[each.key].id
-  connectivity_type = "public"
-
-  tags = merge(local.common_tags, { Name = format("%s-%02d", local.nat_name, tonumber(each.key) + 1) })
-
-  depends_on = [aws_internet_gateway.csk]
-}
-
-# Private Subnets
-# Tagged by default for AWS Load Balancer Controller internal load balancer placement.
-resource "aws_subnet" "csk_private" {
-  for_each = { for idx, subnet in local.private_subnets : idx => subnet }
-
-  vpc_id                  = local.vpc_id
-  cidr_block              = each.value.cidr
-  map_public_ip_on_launch = false
-  availability_zone       = each.value.az
-
-  tags = merge(
-    local.common_tags,
-    each.value.tags,
-    {
-      Name = each.value.name
-    },
-    var.enable_private_subnet_internal_elb_tag ? {
-      "kubernetes.io/role/internal-elb" = "1"
-    } : {}
-  )
-
-  # CSK setup adds kubernetes.io/cluster/<prefix>; provider ignore_tags + no TF merge avoids drift.
-  # CSK install may briefly set role/elb on the private subnet; legacy post-install removes it outside TF.
-  lifecycle {
-    ignore_changes = [tags["kubernetes.io/role/elb"]]
-  }
-}
-
-# Private Route Tables
-# When NAT Gateways exist (create_public_subnet = true), a default route
-# via NAT is added. When private-only (VPN/DirectConnect), no default
-# route is added; routing is handled externally via the VPN/DC gateway.
-resource "aws_route_table" "csk_private" {
-  for_each = { for idx, subnet in local.private_subnets : idx => subnet }
-
-  vpc_id = local.vpc_id
-
-  tags = merge(local.common_tags, { Name = format("%s-%02d", local.rt_private_name, index(local.private_subnets, each.value) + 1) })
-
-  dynamic "route" {
-    for_each = length(aws_nat_gateway.csk) > 0 ? [1] : []
-    content {
-      cidr_block     = "0.0.0.0/0"
-      nat_gateway_id = aws_nat_gateway.csk[tostring(index(local.private_subnets, each.value) % length(aws_nat_gateway.csk))].id
-    }
-  }
-}
-
-# Private Route Table Associations
-resource "aws_route_table_association" "csk_private" {
-  for_each = { for idx, subnet in aws_subnet.csk_private : idx => subnet }
-
-  subnet_id      = each.value.id
-  route_table_id = aws_route_table.csk_private[each.key].id
-}
-
-# ------- Security Groups -------
-
-# Intra-cluster traffic
-resource "aws_security_group" "csk" {
-  vpc_id      = local.vpc_id
-  name        = local.sg_intra_name
-  description = "Intra-cluster traffic [${var.prefix}]"
-
-  tags = merge(local.common_tags, { Name = local.sg_intra_name })
-}
-
-resource "aws_vpc_security_group_ingress_rule" "csk" {
-  security_group_id            = aws_security_group.csk.id
-  description                  = "Self-reference ingress rule"
-  ip_protocol                  = "-1"
-  referenced_security_group_id = aws_security_group.csk.id
-
-  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-intra" })
-}
-
-resource "aws_vpc_security_group_egress_rule" "csk" {
-  security_group_id = aws_security_group.csk.id
-  description       = "Allow all outbound traffic"
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-
-  tags = merge(local.common_tags, { Name = "${var.prefix}-csk-egress" })
-}
-
-# ------- S3 Bucket (optional) -------
-
-resource "aws_s3_bucket" "csk" {
-  count = var.create_s3_bucket && local.s3_bucket_full_name != "" ? 1 : 0
-
-  bucket        = local.s3_bucket_full_name
-  force_destroy = var.prereqs_force_destroy
-
-  tags = merge(local.common_tags, {
-    Name = local.s3_bucket_full_name
-  })
+  prefix                       = var.prefix
+  aws_region                   = var.aws_region
+  common_tags                  = local.common_tags
+  root_path                    = path.root
+  vpc_id                       = module.network.vpc_id
+  s3_bucket_arn                = module.storage.arn
+  route53_public_zone_arn      = var.create_public_hosted_zone ? module.dns.public_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}"
+  route53_private_zone_arn     = var.create_private_hosted_zone ? module.dns.private_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}"
+  create_iam_user              = var.create_iam_user
+  create_iam_policies          = var.create_iam_policies
+  iam_additional_name_patterns = var.iam_additional_name_patterns
 }

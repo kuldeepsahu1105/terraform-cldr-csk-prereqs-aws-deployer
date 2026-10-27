@@ -1,39 +1,36 @@
-# ------- Required -------
+## Required deployment identity
+### Update prefix and aws_region before running Terraform.
+### Keep the same prefix for every CSK, CCF, and AWC resource in this deployment.
 
-prefix     = "phnxai"    # 4-10 characters; ALL CSK/CCF/AWC project resources must use this same prefix (e.g. phnxai-*)
+prefix     = "phnxai" # Required: 4-10 characters; resources use the <prefix>-* naming convention.
 aws_region = "us-east-1"
 
+### Update tags as needed. Owner defaults elsewhere to "coe-pse-apac" when not supplied in this map.
 tags = {
   Owner = "coe-pse-apac"
 }
 
-# ------- VPC -------
-# create_vpc=false → existing_vpc_id required; vpc_cidr ignored (read from VPC)
-# create_bastion=true → create_public_subnet=true required
-# bastion_ssm_only=true → bastion_enable_ssm=true required
-# create_acm_certificate=true → create_public_hosted_zone=true required
-# create_s3_bucket=true → s3_bucket_name must be non-empty
+## VPC selection
+### Choose exactly one mode:
+### - Create mode: keep create_vpc = true, leave existing_vpc_id commented, and optionally change vpc_cidr.
+### - Reuse mode: set create_vpc = false, uncomment existing_vpc_id, and replace it with a real VPC ID.
+### In reuse mode, vpc_cidr is ignored because Terraform reads the CIDR from the existing VPC.
 
-# vpc_name = "csk01-csk-vpc"    # Defaults to "<prefix>-csk-vpc" when create_vpc = true
-create_vpc        = true
-# existing_vpc_id = "vpc-0fa61e54400f2c173"   # Required when create_vpc = false
-vpc_cidr = "10.0.0.0/16"   # Used only when create_vpc = true
+# vpc_name = "csk01-csk-vpc" # Optional override; empty/commented uses "<prefix>-csk-vpc" in create mode.
+create_vpc = true
+# existing_vpc_id = "vpc-0fa61e54400f2c173" # Required only when create_vpc = false; must be empty otherwise.
+vpc_cidr = "10.0.0.0/16" # Used only when create_vpc = true.
 
-# enable_public_subnet_elb_tag — usually from awc-automation config/generated.terraform-tags.auto.tfvars
-# (true for legacy/tp CSK, false for cluster-manager). Manual override only when not using sync-config.
+## Private network infrastructure
+### Keep enable_private_subnet_internal_elb_tag = true for AWS Load Balancer Controller internal load balancers.
+### Set it to false only when another process manages the kubernetes.io/role/internal-elb tag.
+### Private subnets must be reachable by the cluster operator through VPN, AWS Direct Connect, or the optional bastion.
 
-# ------- Private Network infrastructure -------
-# Private subnets automatically receive kubernetes.io/role/internal-elb=1
-# for AWS Load Balancer Controller internal load balancer placement. Set
-# enable_private_subnet_internal_elb_tag = false to disable it.
-# They must be reachable from the cluster operator via VPN or AWS DirectConnect.
 enable_private_subnet_internal_elb_tag = true
-#
-# By default a single /24 subnet is created in the first available AZ.
-# Override below to specify multiple subnets across AZs (recommended for HA).
 
-# private_subnet_name = "csk01-csk-private"    # Defaults to "<prefix>-csk-private"
-
+### Leave the examples commented to create one /24 private subnet in the first available AZ.
+### For HA or custom CIDRs/AZs, uncomment the entire private_subnets example and update every entry.
+# private_subnet_name = "csk01-csk-private" # Optional override; empty/commented uses "<prefix>-csk-private".
 # private_subnets = [
 #   {
 #     name = "csk01-csk-private-01"
@@ -48,27 +45,22 @@ enable_private_subnet_internal_elb_tag = true
 #     tags = {}
 #   },
 # ]
+# private_route_table_name = "csk01-csk-private" # Optional override; empty/commented uses "<prefix>-csk-private".
 
-# private_route_table_name = "csk01-csk-private"    # Defaults to "<prefix>-csk-private"
-
-# ------- Public Network infrastructure (optional) -------
-# Set create_public_subnet = true when NO VPN or AWS DirectConnect is available.
-# This creates:
-#   - A public subnet with an Internet Gateway (for bastion host access)
-#   - NAT Gateway(s) so private subnets can reach the internet outbound
-#     (e.g. pulling container images from public registries)
-#
-# When VPN or DirectConnect is available, leave this false. Routing to the
-# private subnets is handled by the VPN/DC gateway and no public resources
-# are needed.
+## Public network infrastructure (optional)
+### Choose the connectivity mode:
+### - No VPN/Direct Connect: set create_public_subnet = true to create a public subnet, Internet Gateway, and NAT Gateway(s).
+### - VPN/Direct Connect: set create_public_subnet = false to omit public resources and use private routing.
+### create_bastion = true requires create_public_subnet = true.
 
 create_public_subnet = true
 
-# Legacy/tp CSK: enable_public_subnet_elb_tag=true (e2e auto-tfvars). Cluster-manager: leave false.
+### Leave the examples commented to create one /24 public subnet in the first available AZ.
+### Uncomment the full public_subnets example only when defining custom public subnet CIDRs/AZs.
+# public_subnet_name = "csk01-csk-public" # Optional override; empty/commented uses "<prefix>-csk-public".
+### Legacy/tp CSK: set enable_public_subnet_elb_tag = true; cluster-manager CSK should leave it false.
+### Automation normally supplies this through generated.terraform-tags.auto.tfvars.
 # enable_public_subnet_elb_tag = true
-
-# public_subnet_name = "csk01-csk-public"    # Defaults to "<prefix>-csk-public"
-
 # public_subnets = [
 #   {
 #     name = "csk01-csk-public-01"
@@ -77,68 +69,106 @@ create_public_subnet = true
 #     tags = {}
 #   },
 # ]
+# public_route_table_name = "csk01-csk-public" # Optional override; empty/commented uses "<prefix>-csk-public".
+# nat_gateway_name        = "csk01-csk-nat"    # Optional override; empty/commented uses "<prefix>-csk-nat".
 
-# public_route_table_name = "csk01-csk-public"    # Defaults to "<prefix>-csk-public"
-# nat_gateway_name        = "csk01-csk-nat"        # Defaults to "<prefix>-csk-nat"
+## Security groups
+### Leave this commented to use the generated "<prefix>-csk-intra" name, or uncomment and replace it to override the name.
 
-# ------- Security Groups -------
+# security_group_intra_name = "csk01-csk-intra"
 
-# security_group_intra_name = "csk01-csk-intra"    # Defaults to "<prefix>-csk-intra"
-
-# ------- Bastion Host (optional) -------
-# Requires create_public_subnet = true.
-# When create_bastion = true and bastion_ssh_private_key_file is null (default),
-# a new RSA key pair is generated and the private key is saved to
-# "<prefix>-bastion-ssh-key.pem" in the parent directory.
+## Bastion host (optional)
+### Set create_bastion = false to omit the bastion.
+### When enabled, create_public_subnet must also be true.
 
 create_bastion = true
 
-bastion_ssh_private_key_file = null    # null = auto-generate; or set to e.g. "~/.ssh/id_rsa"
+### Choose one mutually exclusive SSH key mode:
+### - Generate: keep null to create a new RSA key pair and write "<prefix>-bastion-ssh-key.pem" to the parent directory.
+### - Reuse: set a path to an existing private key file, for example "~/.ssh/id_rsa".
+### - SSM only: set bastion_ssm_only = true; no SSH key pair or SSH ingress rules are created.
+bastion_ssh_private_key_file = null
 
-bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]    # Also used for HTTPS (443)
-bastion_include_current_ip = true    # Auto-add your public IP at terraform apply time
-# bastion_operator_public_ip = "203.0.113.10"   # Optional: skip live lookup if checkip/ipify are blocked
-bastion_enable_ssm         = true    # IAM profile for SSM Session Manager
-bastion_ssm_only           = false   # true = no SSH key/rules; connect via SSM only
-# bastion_require_imdsv2   = false   # true = require IMDSv2 on instance metadata
-# bastion_imds_hop_limit   = 1       # use 2 if Docker/Podman containers need instance IAM role via metadata
+### Restrict SSH/HTTPS access to trusted CIDRs. An empty list means 0.0.0.0/0 and is not recommended.
+bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]
 
-write_csk_prereqs_json = true        # Writes <prefix>-csk-prereqs.json locally after apply
-write_cost_report      = true        # Writes <prefix>-cost-report.txt with cost estimates
-cost_use_dynamic_pricing = true      # Query AWS Price List API for var.aws_region (needs aws CLI + jq)
+### Keep true to add the current operator public IP at apply time.
+### If live IP services are blocked, uncomment bastion_operator_public_ip and set the address explicitly.
+bastion_include_current_ip = true
+# bastion_operator_public_ip = "203.0.113.10" # Empty/commented performs live lookup when inclusion is enabled.
 
-# Cost report assumptions (used when write_cost_report = true)
+### Choose the access/security settings:
+### - bastion_enable_ssm = true attaches the SSM instance profile.
+### - bastion_ssm_only = true disables SSH and requires bastion_enable_ssm = true.
+### - Uncomment bastion_require_imdsv2 to override its false default.
+### - Uncomment bastion_imds_hop_limit only to override 1; use 2 when containers need instance-role metadata.
+bastion_enable_ssm = true
+bastion_ssm_only   = false
+# bastion_require_imdsv2 = false
+# bastion_imds_hop_limit = 1
+
+## Local output and cost reporting
+### Keep these enabled to write local prerequisite and cost files after apply; set either to false to omit that file.
+
+write_csk_prereqs_json = true # Writes <prefix>-csk-prereqs.json.
+write_cost_report      = true # Writes <prefix>-cost-report.txt.
+
+### Dynamic pricing requires the AWS CLI and jq. Set false to use static fallback estimates.
+cost_use_dynamic_pricing = true
+
+### Uncomment only to override cost-report assumptions; commented values use the defaults shown.
 # cost_assumed_nat_data_gb_month = 100
 # cost_assumed_efs_storage_gb    = 50
 # cost_assumed_s3_storage_gb     = 100
-# cost_bastion_hourly_usd        = 0.0416   # fallback when instance type not in price map
+# cost_bastion_hourly_usd        = 0.0416
 
-# ------- S3 + IAM (optional) -------
+## S3 and IAM (optional)
+### S3 create mode: set create_s3_bucket = true and provide a non-empty suffix in s3_bucket_name.
+### S3 disabled mode: set create_s3_bucket = false; the name is not used to create a bucket.
+### Advanced features apply only in create mode and enable versioning, SSE-S3, public access blocking, and lifecycle management.
 
 create_s3_bucket            = true
-s3_bucket_name              = "ccf-artifacts"   # Final bucket name: <prefix>-<name> (e.g. e2etest-ccf-artifacts)
-s3_bucket_advanced_features = false              # Versioning, SSE, public access block, lifecycle
+s3_bucket_name              = "ccf-artifacts" # Final name is lower("<prefix>-<suffix>"), for example e2etest-ccf-artifacts.
+s3_bucket_advanced_features = false
 
+### IAM policies require the IAM user. Valid choices are:
+### - Create user and policies: both true.
+### - Create user without managed policies: create_iam_user = true and create_iam_policies = false.
+### - Create neither: both false.
+### create_iam_policies = true with create_iam_user = false is invalid.
 create_iam_user     = true
 create_iam_policies = true
-# IAM user name is always: <prefix>-csk-ccf-awc-restricted
+# The generated IAM user name is always "<prefix>-csk-ccf-awc-restricted".
 
-# ------- EFS (optional) -------
+## EFS (optional)
+### Set true to create "<prefix>-ccf-awc-efs" with mount targets in every private subnet; set false to omit EFS.
 
 create_efs = true
-# EFS name is always: <prefix>-ccf-awc-efs
-# Mount targets are created in all private subnets from this module.
 
-# ------- Hosted Zone (optional) -------
+## Route 53 hosted zones and ACM (optional)
+### Set parent_hosted_zone to the existing public parent domain used for delegation.
 parent_hosted_zone = "clouderapartners.click"
-create_public_hosted_zone = true
-create_parent_ns_delegation = true    # set false when parent zone is in a different AWS account
-# parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
-create_acm_certificate      = false   # Requires create_public_hosted_zone = true
-create_private_hosted_zone  = true
 
-# When create_public_hosted_zone = false and/or create_private_hosted_zone = false,
-# uncomment the lines below, set your real hosted zone IDs, and re-apply so the
-# Route 53 IAM policy references your existing zones (defaults are placeholders).
-# existing_public_hosted_zone_id = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
+### Public hosted zone choices:
+### - Create mode: keep create_public_hosted_zone = true; existing_public_hosted_zone_id is ignored.
+### - Reuse mode: set create_public_hosted_zone = false, then uncomment and replace existing_public_hosted_zone_id below.
+create_public_hosted_zone = true
+
+### Delegation credential choices apply only in public-zone create mode:
+### - Same account: keep create_parent_ns_delegation = true and leave parent_hosted_zone_role_arn commented/empty.
+### - Different account with assumable role: keep delegation true and uncomment the role ARN.
+### - Manual delegation or unmanaged parent: set delegation false; use the exported child name servers manually.
+create_parent_ns_delegation = true
+# parent_hosted_zone_role_arn = "arn:aws:iam::PARENT_ACCOUNT:role/Route53DelegationRole"
+
+### ACM creation requires public-zone create mode. Keep false to omit the wildcard certificate.
+create_acm_certificate = false
+
+### Private hosted zone choices:
+### - Create mode: keep true; existing_private_hosted_zone_id is ignored.
+### - Reuse mode: set false, then uncomment and replace existing_private_hosted_zone_id below.
+create_private_hosted_zone = true
+
+### Uncomment only for the corresponding reuse mode. Placeholder IDs are not usable hosted zone IDs.
+# existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
 # existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"

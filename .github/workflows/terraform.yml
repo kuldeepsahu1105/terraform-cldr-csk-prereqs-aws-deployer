@@ -28,6 +28,9 @@ jobs:
       - name: Terraform validate
         run: terraform validate
 
+      - name: Module architecture contract
+        run: make test
+
       - name: Shellcheck bastion bootstrap
         run: |
           sudo apt-get update

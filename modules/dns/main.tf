@@ -26,7 +26,7 @@ resource "aws_route53_zone" "public" {
   name          = "${var.prefix}.${var.parent_hosted_zone}"
   force_destroy = var.prereqs_force_destroy
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = "${var.prefix}.${var.parent_hosted_zone}"
   })
 }
@@ -60,10 +60,10 @@ resource "aws_route53_zone" "private" {
   force_destroy = var.prereqs_force_destroy
 
   vpc {
-    vpc_id = local.vpc_id
+    vpc_id = var.vpc_id
   }
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = "${var.prefix}.${var.parent_hosted_zone}"
   })
 }

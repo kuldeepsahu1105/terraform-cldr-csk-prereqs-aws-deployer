@@ -1,0 +1,10 @@
+variable "prefix" { type = string }
+variable "common_tags" { type = map(string) }
+variable "vpc_id" { type = string }
+variable "parent_hosted_zone" { type = string }
+variable "create_public_hosted_zone" { type = bool }
+variable "create_parent_ns_delegation" { type = bool }
+variable "parent_hosted_zone_role_arn" { type = string }
+variable "create_private_hosted_zone" { type = bool }
+variable "create_acm_certificate" { type = bool }
+variable "prereqs_force_destroy" { type = bool }
