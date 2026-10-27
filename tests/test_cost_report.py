@@ -107,6 +107,15 @@ class CostReportTests(unittest.TestCase):
         self.assertEqual(self.report()["metadata"]["inventory_state"], "deployed")
         self.assertEqual(len(self.report()["resources"]), 6)
 
+    def test_modular_bastion_address_retains_supported_pricing(self):
+        self.resources()[0]["address"] = "module.bastion.aws_instance.bastion[0]"
+        report = self.report()
+        resource = next(r for r in report["resources"] if r["type"] == "aws_instance")
+        row = next(r for r in report["estimates"]["resources"] if r["component"] == "ec2:t3.medium")
+        self.assertEqual(resource["details"]["role"], "bastion")
+        self.assertEqual(row["status"], "priced")
+        self.assertEqual(row["amount"], "30.95")
+
     @staticmethod
     def resources_from(values):
         return values["root_module"]["resources"]

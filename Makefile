@@ -22,7 +22,7 @@ COST_CONFIG ?=
 BILLING ?=
 
 .PHONY: help help-more init-config list-prefixes show-config show-bastion show-outputs \
-	init validate fmt fmt-check plan apply destroy workspace outputs output-json \
+	init validate fmt fmt-check test plan apply destroy workspace outputs output-json \
 	ssh-bastion ice-bastion ssm-bastion docs cost-report test-cost-report
 
 .DEFAULT_GOAL := help
@@ -59,6 +59,10 @@ fmt:
 
 fmt-check:
 	@$(TF) -chdir="$(TF_ROOT)" fmt -check -recursive
+
+test:
+	@bash "$(TF_ROOT)/tests/module-architecture.sh"
+	@$(TF) -chdir="$(TF_ROOT)" test
 
 workspace:
 	@bash "$(SCRIPTS)/tf-wrap.sh" workspace

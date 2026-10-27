@@ -1,11 +1,9 @@
+data "aws_partition" "current" {}
+
 locals {
-  route53_public_zone_arn = var.create_public_hosted_zone ? aws_route53_zone.public[0].arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}"
-
-  route53_private_zone_arn = var.create_private_hosted_zone ? aws_route53_zone.private[0].arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}"
-
   route53_zone_arns = [
-    local.route53_public_zone_arn,
-    local.route53_private_zone_arn,
+    var.route53_public_zone_arn,
+    var.route53_private_zone_arn,
     "arn:aws:route53:::change/*",
   ]
 
@@ -43,13 +41,14 @@ locals {
     "arn:${data.aws_partition.current.partition}:iam::*:instance-profile/${pattern}"
   ]
 
-  vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${local.vpc_id}"
+  vpc_arn = "arn:${data.aws_partition.current.partition}:ec2:${var.aws_region}:*:vpc/${var.vpc_id}"
 
   iam_policy_ec2_name     = "ccf-restricted-${var.prefix}-ec2-policy"
   iam_policy_glue_name    = "ccf-restricted-${var.prefix}-glue-policy"
   iam_policy_iam_name     = "ccf-restricted-${var.prefix}-iam-policy"
   iam_policy_route53_name = "ccf-restricted-${var.prefix}-route53-policy"
   iam_policy_s3_name      = "ccf-restricted-${var.prefix}-s3-policy"
+  iam_user_name           = "${var.prefix}-csk-ccf-awc-restricted"
 
   # TerminateInstances uses resource tags, not ec2:Vpc, for authorization context.
   ec2_instance_name_tag_patterns = concat(
@@ -66,7 +65,7 @@ resource "aws_iam_user" "restricted" {
   name = local.iam_user_name
   path = "/"
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_user_name
   })
 }
@@ -79,7 +78,7 @@ resource "aws_iam_access_key" "aws_keys" {
 # Automatically Create the CSV File Locally
 resource "local_file" "credentials_csv" {
   count           = var.create_iam_user ? 1 : 0
-  filename        = "${path.module}/${var.prefix}-iam-credentials.csv"
+  filename        = "${var.root_path}/${var.prefix}-iam-credentials.csv"
   file_permission = "0600" # Restricts file access to the owner only for security
 
   # Constructs the CSV header and injects the sensitive values into the row
@@ -412,7 +411,7 @@ resource "aws_iam_policy" "ccf_restricted_ec2" {
   name   = local.iam_policy_ec2_name
   policy = data.aws_iam_policy_document.ccf_restricted_ec2[0].json
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_policy_ec2_name
   })
 }
@@ -423,7 +422,7 @@ resource "aws_iam_policy" "ccf_restricted_iam" {
   name   = local.iam_policy_iam_name
   policy = data.aws_iam_policy_document.ccf_restricted_iam[0].json
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_policy_iam_name
   })
 }
@@ -453,7 +452,7 @@ resource "aws_iam_policy" "ccf_restricted_glue" {
   name   = local.iam_policy_glue_name
   policy = data.aws_iam_policy_document.ccf_restricted_glue[0].json
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_policy_glue_name
   })
 }
@@ -495,7 +494,7 @@ resource "aws_iam_policy" "ccf_restricted_route53" {
   name   = local.iam_policy_route53_name
   policy = data.aws_iam_policy_document.ccf_restricted_route53[count.index].json
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_policy_route53_name
   })
 }
@@ -515,7 +514,7 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
     ]
 
     resources = [
-      "${aws_s3_bucket.csk[0].arn}"
+      var.s3_bucket_arn
     ]
   }
 
@@ -534,7 +533,7 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
     ]
 
     resources = [
-      "${aws_s3_bucket.csk[0].arn}/*"
+      "${var.s3_bucket_arn}/*"
     ]
   }
 }
@@ -545,7 +544,7 @@ resource "aws_iam_policy" "ccf_restricted_s3" {
   name   = local.iam_policy_s3_name
   policy = data.aws_iam_policy_document.ccf_restricted_s3[count.index].json
 
-  tags = merge(local.common_tags, {
+  tags = merge(var.common_tags, {
     Name = local.iam_policy_s3_name
   })
 }

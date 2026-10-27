@@ -3,12 +3,12 @@
 ########################################
 
 output "vpc_id" {
-  value       = local.vpc_id
+  value       = module.network.vpc_id
   description = "VPC ID (created or existing)"
 }
 
 output "vpc_cidr" {
-  value       = local.vpc_cidr
+  value       = module.network.vpc_cidr
   description = "VPC CIDR block"
 }
 
@@ -27,9 +27,9 @@ output "availability_zones" {
 
 output "public_subnets" {
   value = [
-    for s in values(aws_subnet.csk_public) : {
+    for s in values(module.network.public_subnets) : {
       id   = s.id
-      name = s.tags["Name"]
+      name = s.name
     }
   ]
   description = "Public subnet IDs and names"
@@ -48,9 +48,9 @@ output "public_subnet_ids" {
 
 output "private_subnets" {
   value = [
-    for s in values(aws_subnet.csk_private) : {
+    for s in values(module.network.private_subnets) : {
       id   = s.id
-      name = s.tags["Name"]
+      name = s.name
     }
   ]
   description = "Private subnet IDs and names"
@@ -84,29 +84,23 @@ output "intra_cluster_security_group_id" {
 ########################################
 
 output "bastion_ip" {
-  value = var.create_bastion ? (
-    aws_instance.bastion[0].public_ip != "" ?
-    aws_instance.bastion[0].public_ip :
-    aws_instance.bastion[0].private_ip
-  ) : ""
+  value = module.bastion.ip
 
   description = "Bastion Server IP address"
 }
 
 output "bastion_instance_id" {
-  value       = var.create_bastion ? aws_instance.bastion[0].id : ""
+  value       = module.bastion.instance_id
   description = "Bastion EC2 instance ID"
 }
 
 output "bastion_ssm_connect_command" {
-  value       = var.create_bastion && var.bastion_enable_ssm ? "aws ssm start-session --target ${aws_instance.bastion[0].id} --region ${var.aws_region}" : ""
+  value       = module.bastion.ssm_connect_command
   description = "Connect to the bastion via AWS Systems Manager Session Manager"
 }
 
 output "bastion_ice_connect_command" {
-  value = local.bastion_use_ssh ? (
-    "aws ec2-instance-connect ssh --instance-id ${aws_instance.bastion[0].id} --region ${var.aws_region} --os-user ubuntu --connection-type standard"
-  ) : ""
+  value       = module.bastion.ice_connect_command
   description = "Connect to the bastion via EC2 Instance Connect (no local PEM; requires operator ec2-instance-connect:SendSSHPublicKey)"
 }
 /*
@@ -121,22 +115,22 @@ output "bastion_private_ip" {
 }
 */
 output "bastion_keypair_name" {
-  value       = local.bastion_use_ssh ? aws_key_pair.bastion[0].key_name : ""
+  value       = module.bastion.keypair_name
   description = "Bastion key pair name"
 }
 
 output "bastion_ssh_key_file" {
-  value       = local.bastion_use_ssh && local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file
+  value       = module.bastion.ssh_key_file
   description = "Path to the bastion SSH private key file"
 }
 
 output "bastion_ssh_login_command" {
-  value       = local.bastion_use_ssh ? "ssh -i ${local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file} ubuntu@${aws_instance.bastion[0].public_ip}" : ""
+  value       = module.bastion.ssh_login_command
   description = "SSH command to log in to the bastion host"
 }
 
 output "bastion_allowed_cidrs" {
-  value       = local.bastion_use_ssh ? local.bastion_allowed_cidrs : []
+  value       = module.bastion.allowed_cidrs
   description = "Effective CIDRs allowed for bastion SSH and HTTPS (includes auto-detected operator IP when enabled)"
 }
 
@@ -145,7 +139,7 @@ output "bastion_allowed_cidrs" {
 ########################################
 
 output "efs_id" {
-  value       = var.create_efs ? aws_efs_file_system.ccf_awc[0].id : ""
+  value       = module.efs.id
   description = "EFS File System ID"
 }
 
@@ -154,12 +148,12 @@ output "efs_id" {
 ########################################
 
 output "s3_bucket_name" {
-  value       = var.create_s3_bucket && local.s3_bucket_full_name != "" ? aws_s3_bucket.csk[0].bucket : ""
+  value       = module.storage.name
   description = "S3 bucket name"
 }
 
 output "s3_bucket_arn" {
-  value       = var.create_s3_bucket && local.s3_bucket_full_name != "" ? aws_s3_bucket.csk[0].arn : ""
+  value       = module.storage.arn
   description = "S3 bucket ARN"
 }
 
@@ -168,7 +162,7 @@ output "s3_bucket_arn" {
 ########################################
 
 output "iam_user_name" {
-  value       = var.create_iam_user ? aws_iam_user.restricted[0].name : ""
+  value       = module.identity.user_name
   description = "Restricted IAM user"
 }
 
@@ -177,16 +171,13 @@ output "iam_user_name" {
 ########################################
 
 output "route53_public_zone" {
-  value = var.create_public_hosted_zone ? {
-    id   = aws_route53_zone.public[0].zone_id
-    name = aws_route53_zone.public[0].name
-  } : null
+  value = module.dns.public_zone
 
   description = "Public Route53 hosted zone"
 }
 
 output "route53_public_zone_name_servers" {
-  value = var.create_public_hosted_zone ? aws_route53_zone.public[0].name_servers : []
+  value = module.dns.public_zone_name_servers
 
   description = "Name servers for the public hosted zone; use for manual NS delegation when create_parent_ns_delegation is false"
 }
@@ -196,10 +187,7 @@ output "route53_public_zone_name_servers" {
 ########################################
 
 output "route53_private_zone" {
-  value = var.create_private_hosted_zone ? {
-    id   = aws_route53_zone.private[0].zone_id
-    name = aws_route53_zone.private[0].name
-  } : null
+  value = module.dns.private_zone
 
   description = "Private Route53 hosted zone"
 }
@@ -209,12 +197,7 @@ output "route53_private_zone" {
 ########################################
 
 output "iam_policy_names" {
-  value = var.create_iam_policies ? {
-    ccf_restricted_ec2     = aws_iam_policy.ccf_restricted_ec2[0].name
-    ccf_restricted_iam     = aws_iam_policy.ccf_restricted_iam[0].name
-    ccf_restricted_route53 = aws_iam_policy.ccf_restricted_route53[0].name
-    ccf_restricted_s3      = aws_iam_policy.ccf_restricted_s3[0].name
-  } : {}
+  value = module.identity.policy_names
 
   description = "Names of the IAM policies created"
 }
@@ -230,6 +213,6 @@ output "cost_report_file" {
 }
 
 output "acm_certificate_arn" {
-  value       = var.create_acm_certificate && var.create_public_hosted_zone ? aws_acm_certificate.csk[0].arn : ""
+  value       = module.dns.acm_certificate_arn
   description = "ACM certificate ARN for the deployment subdomain"
 }

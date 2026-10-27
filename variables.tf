@@ -12,11 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# ------- Required -------
+## Required deployment identity
+### Operators must set prefix and aws_region. All other values in this section have defaults.
 
 variable "prefix" {
   type        = string
-  description = "Deployment prefix for all cloud-provider assets"
+  description = "Required deployment prefix for all cloud-provider assets. Use 4-10 characters and keep the same value across related CSK, CCF, and AWC resources."
   validation {
     condition     = length(var.prefix) >= 4 && length(var.prefix) <= 10
     error_message = "Valid length for prefix is between 4-7 characters."
@@ -25,38 +26,39 @@ variable "prefix" {
 
 variable "aws_region" {
   type        = string
-  description = "AWS region to deploy resources into"
+  description = "Required AWS region in which to create or manage resources."
 }
 
 variable "owner" {
   type        = string
-  description = "Owner tag value merged into common tags when not set in var.tags"
+  description = "Default Owner tag value. It is merged into common tags only when var.tags does not already contain Owner."
   default     = "coe-pse-apac"
 }
 
 variable "tags" {
   type        = map(string)
-  description = "Common tags applied to all resources created by this module"
+  description = "Common tags applied to resources created by this configuration. An empty map applies only generated/default tags."
   default     = {}
 }
 
-# ------- VPC -------
+## VPC selection
+### Choose create mode or reuse mode. existing_vpc_id must be empty in create mode and set in reuse mode.
 
 variable "vpc_name" {
   type        = string
-  description = "VPC name when create_vpc = true"
+  description = "Optional VPC name override in create mode. Empty uses <prefix>-csk-vpc. Ignored in reuse mode."
   default     = ""
 }
 
 variable "create_vpc" {
   type        = bool
-  description = "When true (default), create a new VPC. When false, deploy subnets and other resources into existing_vpc_id."
+  description = "VPC mode selector. True (default) creates a VPC; false reuses existing_vpc_id."
   default     = true
 }
 
 variable "existing_vpc_id" {
   type        = string
-  description = "Existing VPC ID to use when create_vpc = false (e.g. vpc-0fa61e54400f2c173)."
+  description = "Existing VPC ID for reuse mode (for example vpc-0fa61e54400f2c173). Required when create_vpc is false and must remain empty when create_vpc is true."
   default     = ""
 
   validation {
@@ -72,15 +74,16 @@ variable "existing_vpc_id" {
 
 variable "vpc_cidr" {
   type        = string
-  description = "VPC CIDR block when create_vpc = true. Ignored when create_vpc = false (CIDR is read from the existing VPC)."
+  description = "VPC CIDR block used only in create mode. In reuse mode this value is ignored and the CIDR is read from the existing VPC."
   default     = "10.0.0.0/16"
 }
 
-# ------- Private Network infrastructure -------
+## Private network infrastructure
+### Empty names use generated <prefix>-* names. An empty subnet list creates one /24 in the first available AZ.
 
 variable "private_subnet_name" {
   type        = string
-  description = "Private Subnet name prefix"
+  description = "Optional private subnet name override. Empty uses <prefix>-csk-private."
   default     = ""
 }
 
@@ -91,36 +94,35 @@ variable "private_subnets" {
     az   = string
     tags = map(string)
   }))
-  description = "List of Private Subnet details (name, CIDR, AZ, add'l tags). Defaults to a single /24 subnet in the first available AZ."
+  description = "Optional private subnet definitions (name, CIDR, AZ, and additional tags). An empty list creates one /24 subnet in the first available AZ; set explicit entries for custom or multi-AZ layouts."
   default     = []
 }
 
 variable "enable_private_subnet_internal_elb_tag" {
   type        = bool
-  description = "Add kubernetes.io/role/internal-elb=1 to private subnets for internal load balancer placement."
+  description = "When true (default), add kubernetes.io/role/internal-elb=1 to private subnets for AWS Load Balancer Controller placement. Set false only when the tag is managed elsewhere."
   default     = true
 }
 
 variable "private_route_table_name" {
   type        = string
-  description = "Private Route Table name prefix"
+  description = "Optional private route table name override. Empty uses <prefix>-csk-private."
   default     = ""
 }
 
-# ------- Public Network infrastructure (optional) -------
-# Required when no VPN or AWS DirectConnect connectivity is available.
-# Enables bastion host placement and NAT Gateway for private subnet
-# outbound internet access (e.g. pulling container images).
+## Public network infrastructure (optional)
+### Enable when there is no VPN or AWS Direct Connect connectivity, or when creating a bastion.
+### Disable when private routing is supplied externally and no bastion is needed.
 
 variable "create_public_subnet" {
   type        = bool
-  description = "Create a public subnet with Internet Gateway and NAT Gateway. Set to true when no VPN or DirectConnect connectivity is available."
+  description = "When true, create public subnet infrastructure with an Internet Gateway and NAT Gateway for outbound private-subnet access. Required by create_bastion; false (default) omits public networking."
   default     = false
 }
 
 variable "public_subnet_name" {
   type        = string
-  description = "Public Subnet name prefix"
+  description = "Optional public subnet name override. Empty uses <prefix>-csk-public."
   default     = ""
 }
 
@@ -131,7 +133,7 @@ variable "public_subnets" {
     az   = string
     tags = map(string)
   }))
-  description = "List of Public Subnet details (name, CIDR, AZ, add'l tags). Defaults to a single /24 subnet in the first available AZ."
+  description = "Optional public subnet definitions (name, CIDR, AZ, and additional tags). An empty list creates one /24 subnet in the first available AZ when public networking is enabled."
   default     = []
 }
 
@@ -143,28 +145,30 @@ variable "enable_public_subnet_elb_tag" {
 
 variable "public_route_table_name" {
   type        = string
-  description = "Public Route Table name prefix"
+  description = "Optional public route table name override. Empty uses <prefix>-csk-public."
   default     = ""
 }
 
 variable "nat_gateway_name" {
   type        = string
-  description = "NAT Gateway name prefix"
+  description = "Optional NAT Gateway name override. Empty uses <prefix>-csk-nat."
   default     = ""
 }
 
-# ------- Security Groups -------
+## Security groups
+### Leave optional names empty to use generated <prefix>-* names.
 
 variable "security_group_intra_name" {
   type        = string
-  description = "Security Group name for intra-cluster communication"
+  description = "Optional security group name for intra-cluster communication. Empty uses <prefix>-csk-intra."
   default     = ""
 }
 
-# ------- Bastion Host (optional) -------
+## Bastion host (optional)
+### create_bastion requires public networking. Choose generated-key, existing-key, or SSM-only access.
 variable "create_bastion" {
   type        = bool
-  description = "Create a bastion (SSH jump host) in the first public subnet. Requires create_public_subnet = true."
+  description = "When true, create a bastion (SSH jump host) in the first public subnet. Requires create_public_subnet = true; false (default) omits the bastion."
   default     = false
 
   validation {
@@ -175,55 +179,55 @@ variable "create_bastion" {
 
 variable "bastion_instance_type" {
   type        = string
-  description = "EC2 instance type for the bastion host"
+  description = "EC2 instance type used only when create_bastion is true."
   default     = "t3.medium"
 }
 
 variable "bastion_image_name" {
   type        = string
-  description = "AMI name pattern (supports wildcards) used to look up the most recent matching image owned by bastion_image_owner"
+  description = "AMI name pattern, including optional wildcards, used to find the newest bastion image owned by bastion_image_owner."
   default     = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
 }
 
 variable "bastion_image_owner" {
   type        = string
-  description = "AWS account ID that owns the bastion AMI (default: Canonical)"
+  description = "AWS account ID that owns the bastion AMI. The default is Canonical."
   default     = "099720109477"
 }
 
 variable "bastion_ssh_private_key_file" {
   type        = string
-  description = "Path to an existing SSH private key file to use for the bastion. Set to null to auto-generate a new RSA key pair and save the private key locally."
+  description = "Bastion SSH credential mode: null (default) generates a new RSA key pair and saves it locally; a non-null path reuses that existing private key. Ignored when bastion_ssm_only is true."
   default     = null
 }
 
 variable "bastion_ssh_allowed_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach the bastion on ports 22 (SSH) and 443 (HTTPS). An empty list opens SSH and HTTPS to 0.0.0.0/0."
+  description = "CIDR blocks allowed to reach bastion ports 22 (SSH) and 443 (HTTPS). An empty list opens both ports to 0.0.0.0/0 and should be avoided outside disposable environments."
   default     = []
 }
 
 variable "bastion_include_current_ip" {
   type        = bool
-  description = "When true, automatically adds the public IP (/32) of the machine running Terraform to bastion SSH and HTTPS allowed CIDRs."
+  description = "When true (default), add the Terraform operator's current public IP (/32) to bastion SSH and HTTPS access. Set false to rely only on bastion_ssh_allowed_cidrs."
   default     = true
 }
 
 variable "bastion_operator_public_ip" {
   type        = string
-  description = "Optional operator public IPv4 address. When set, skips live IP lookup (useful behind restrictive networks). /32 is appended automatically unless already present."
+  description = "Optional operator public IPv4 address used instead of live lookup when current-IP inclusion is enabled. Empty performs live lookup; /32 is appended unless a prefix is already present."
   default     = ""
 }
 
 variable "bastion_enable_ssm" {
   type        = bool
-  description = "Attach an IAM instance profile with AmazonSSMManagedInstanceCore so the bastion is reachable via AWS Systems Manager Session Manager."
+  description = "When true (default), attach AmazonSSMManagedInstanceCore so the bastion can be reached through AWS Systems Manager Session Manager."
   default     = true
 }
 
 variable "bastion_ssm_only" {
   type        = bool
-  description = "When true, skip SSH key pair and SSH security group rules; access the bastion only via SSM Session Manager (requires bastion_enable_ssm = true)."
+  description = "When true, use SSM-only access and omit the SSH key pair and SSH ingress rules. Requires both create_bastion and bastion_enable_ssm; false preserves SSH access."
   default     = false
 
   validation {
@@ -239,13 +243,13 @@ variable "bastion_ssm_only" {
 
 variable "bastion_require_imdsv2" {
   type        = bool
-  description = "When true, require IMDSv2 (http_tokens = required) on the bastion EC2 instance metadata service."
+  description = "When true, require IMDSv2 (http_tokens = required) on the bastion. False (default) does not require tokens."
   default     = false
 }
 
 variable "bastion_imds_hop_limit" {
   type        = number
-  description = "Instance metadata response hop limit when bastion_require_imdsv2 is true. Use 1 for host-only access (default). Use 2 if Docker/Podman containers on the bastion must reach the instance IAM role via metadata."
+  description = "Instance metadata response hop limit when IMDSv2 is required. Use 1 (default) for host-only access or 2 when bastion containers must use the instance IAM role through metadata."
   default     = 1
 
   validation {
@@ -256,7 +260,7 @@ variable "bastion_imds_hop_limit" {
 
 variable "write_csk_prereqs_json" {
   type        = bool
-  description = "Write a local <prefix>-csk-prereqs.json file with key outputs for downstream CSK/CCF installers."
+  description = "When true (default), write local <prefix>-csk-prereqs.json output for downstream CSK/CCF installers; false omits the file."
   default     = true
 }
 
@@ -280,7 +284,7 @@ variable "cost_pricing_region" {
 
 variable "cost_assumed_nat_data_gb_month" {
   type        = number
-  description = "Assumed NAT Gateway data processing volume in GB per month (per NAT) for cost estimates."
+  description = "Monthly NAT Gateway data-processing assumption in GB per NAT, used only for cost estimates."
   default     = 100
 
   validation {
@@ -291,7 +295,7 @@ variable "cost_assumed_nat_data_gb_month" {
 
 variable "cost_assumed_efs_storage_gb" {
   type        = number
-  description = "Assumed EFS Standard storage in GB for monthly cost estimates."
+  description = "EFS Standard storage assumption in GB, used only for monthly cost estimates."
   default     = 50
 
   validation {
@@ -302,7 +306,7 @@ variable "cost_assumed_efs_storage_gb" {
 
 variable "cost_assumed_s3_storage_gb" {
   type        = number
-  description = "Assumed S3 Standard storage in GB for monthly cost estimates."
+  description = "S3 Standard storage assumption in GB, used only for monthly cost estimates."
   default     = 100
 
   validation {
@@ -313,7 +317,7 @@ variable "cost_assumed_s3_storage_gb" {
 
 variable "cost_bastion_hourly_usd" {
   type        = number
-  description = "Fallback on-demand Linux hourly USD for the bastion when bastion_instance_type is not in the built-in price map."
+  description = "Fallback hourly on-demand Linux cost in USD, used only when the bastion instance type is absent from the built-in price map."
   default     = 0.0416
 
   validation {
@@ -322,9 +326,10 @@ variable "cost_bastion_hourly_usd" {
   }
 }
 
-# ------- S3 bucket (optional) -------
+## S3 bucket and teardown safety (optional)
+### A created bucket requires a non-empty suffix. Advanced features require bucket create mode.
 variable "create_s3_bucket" {
-  description = "Flag to determine if an S3 bucket should be created"
+  description = "S3 mode selector. True creates a bucket and requires s3_bucket_name; false (default) omits bucket creation."
   type        = bool
   default     = false
 
@@ -335,13 +340,13 @@ variable "create_s3_bucket" {
 }
 
 variable "s3_bucket_name" {
-  description = "S3 bucket name suffix when create_s3_bucket is true. Final bucket name is lower(<prefix>-<s3_bucket_name>), e.g. e2etest-ccf-artifacts."
+  description = "Required non-empty bucket-name suffix in create mode. The final name is lower(<prefix>-<s3_bucket_name>), for example e2etest-ccf-artifacts; empty is valid only when creation is disabled."
   type        = string
   default     = ""
 }
 
 variable "s3_bucket_advanced_features" {
-  description = "When true and create_s3_bucket is true, enable versioning, SSE-S3 encryption, public access block, and a noncurrent version lifecycle rule on the bucket."
+  description = "When true in bucket create mode, enable versioning, SSE-S3 encryption, public access blocking, and a noncurrent-version lifecycle rule. False keeps the basic bucket configuration."
   type        = bool
   default     = false
 
@@ -352,19 +357,19 @@ variable "s3_bucket_advanced_features" {
 }
 
 variable "prereqs_force_destroy" {
-  description = "When true, Terraform may delete non-empty Route53 child zones (all records) and S3 buckets (all objects) on destroy. Default false — safer for shared/stateful stacks; use make prereqs-sweep-dns-s3 or enable this for lab teardown only."
+  description = "Destructive teardown choice. True allows Terraform to empty Route53 child zones and S3 buckets during destroy; false (default) protects non-empty resources. Enable only for lab teardown or use make prereqs-sweep-dns-s3 explicitly."
   type        = bool
   default     = false
 }
 
 variable "create_iam_user" {
-  description = "Flag to determine if an IAM user should be created"
+  description = "When true, create the restricted <prefix>-csk-ccf-awc IAM user. False (default) omits the user and requires create_iam_policies to remain false."
   type        = bool
   default     = false
 }
 
 variable "create_iam_policies" {
-  description = "Flag to determine if the five IAM policies should be created"
+  description = "When true, create the five restricted IAM policies and attach them to the generated IAM user. Requires create_iam_user; false (default) omits policy creation."
   type        = bool
   default     = false
 
@@ -375,32 +380,33 @@ variable "create_iam_policies" {
 }
 
 variable "iam_additional_name_patterns" {
-  description = "Extra IAM/EC2 Name-tag wildcard patterns merged with the default <prefix>-* pattern."
+  description = "Optional extra IAM/EC2 Name-tag wildcard patterns merged with the default <prefix>-* pattern. An empty list grants only the default name pattern."
   type        = list(string)
   default     = []
 }
 
 variable "create_efs" {
-  description = "Flag to determine if EFS should be created"
+  description = "When true, create <prefix>-ccf-awc-efs and mount targets in all private subnets. False (default) omits EFS."
   type        = bool
   default     = false
 }
-# ------- Hosted Zone (optional) -------
+## Route 53 hosted zones and ACM (optional)
+### Public and private zones independently support create or reuse modes. Delegation credentials apply only to public-zone create mode.
 
 variable "parent_hosted_zone" {
-  description = "Existing parent public hosted zone to delegate from when create_public_hosted_zone is true"
+  description = "Existing parent public hosted zone used for the generated <prefix>.<parent_hosted_zone> child zone and optional NS delegation."
   type        = string
   default     = "clouderapartners.click"
 }
 
 variable "create_public_hosted_zone" {
-  description = "Create a public hosted zone <prefix>.<parent_hosted_zone>. When true, existing_public_hosted_zone_id is ignored."
+  description = "Public-zone mode selector. True (default) creates <prefix>.<parent_hosted_zone> and ignores existing_public_hosted_zone_id; false reuses the supplied existing zone ID in IAM policy scope."
   type        = bool
   default     = true
 }
 
 variable "create_parent_ns_delegation" {
-  description = "When create_public_hosted_zone is true, create NS delegation records in the parent hosted zone. Set to false when the parent zone is in a different AWS account (or not manageable by these credentials); the child zone is still created and its name servers are exported for manual delegation."
+  description = "When true in public-zone create mode, create NS delegation records in the parent zone. Set false for manual delegation or when current/assumed credentials cannot manage the parent; child name servers are still exported."
   type        = bool
   default     = true
 
@@ -411,7 +417,7 @@ variable "create_parent_ns_delegation" {
 }
 
 variable "parent_hosted_zone_role_arn" {
-  description = "Optional IAM role ARN to assume in the parent hosted zone AWS account when create_parent_ns_delegation is true. Leave empty when the parent zone is in the same account as this deployment."
+  description = "Optional cross-account IAM role ARN for parent-zone NS delegation. Empty uses the current AWS credentials and is appropriate for same-account delegation; non-empty requires public-zone creation and delegation enabled."
   type        = string
   default     = ""
 
@@ -422,7 +428,7 @@ variable "parent_hosted_zone_role_arn" {
 }
 
 variable "create_acm_certificate" {
-  description = "When true and create_public_hosted_zone is true, request an ACM certificate for *.<prefix>.<parent_hosted_zone> with DNS validation records in the public hosted zone."
+  description = "When true in public-zone create mode, request an ACM wildcard certificate for *.<prefix>.<parent_hosted_zone> and create DNS validation records. False (default) omits the certificate."
   type        = bool
   default     = false
 
@@ -433,19 +439,19 @@ variable "create_acm_certificate" {
 }
 
 variable "create_private_hosted_zone" {
-  description = "Create a private hosted zone <prefix>.<parent_hosted_zone> associated with the VPC. When true, existing_private_hosted_zone_id is ignored."
+  description = "Private-zone mode selector. True (default) creates <prefix>.<parent_hosted_zone> associated with the VPC and ignores existing_private_hosted_zone_id; false reuses the supplied existing zone ID in IAM policy scope."
   type        = bool
   default     = true
 }
 
 variable "existing_public_hosted_zone_id" {
-  description = "Existing public hosted zone ID used in the Route53 IAM policy when create_public_hosted_zone is false. Replace placeholder default with your zone ID, or update the policy manually in the AWS console later."
+  description = "Public hosted zone ID used in Route53 IAM policy scope only when public-zone creation is disabled. Replace the placeholder in reuse mode; it is ignored in create mode."
   type        = string
   default     = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
 }
 
 variable "existing_private_hosted_zone_id" {
-  description = "Existing private hosted zone ID used in the Route53 IAM policy when create_private_hosted_zone is false. Replace placeholder default with your zone ID, or update the policy manually in the AWS console later."
+  description = "Private hosted zone ID used in Route53 IAM policy scope only when private-zone creation is disabled. Replace the placeholder in reuse mode; it is ignored in create mode."
   type        = string
   default     = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"
 }

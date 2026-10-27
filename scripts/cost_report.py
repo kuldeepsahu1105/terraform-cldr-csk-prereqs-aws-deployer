@@ -82,6 +82,10 @@ def flatten(module):
         yield from flatten(child)
 
 
+def address_matches(address, resource_address):
+    return address == resource_address or address.endswith("." + resource_address)
+
+
 # Only resources with no direct AWS charge. Related usage is handled separately.
 FREE_TYPES = {
     "aws_vpc", "aws_subnet", "aws_internet_gateway", "aws_route_table",
@@ -258,7 +262,7 @@ def resource_details(resource, catalog, config):
                "memory_gib": None, "hardware_source": None, "disks": [], "network": None}
     if kind == "aws_instance":
         details["instance_type"], details["instance_count"] = value.get("instance_type"), 1
-        if resource["address"] == "aws_instance.bastion[0]":
+        if address_matches(resource["address"], "aws_instance.bastion[0]"):
             details["role"] = details["role"] or "bastion"
         hardware = catalog.get(f"ec2:{value.get('instance_type')}", {}).get("hardware", {})
         details.update(vcpu=hardware.get("vcpu"), memory_gib=hardware.get("memory_gib"),
@@ -389,7 +393,7 @@ def estimate(resources, catalog, config):
         elif kind == "aws_instance":
             instance = value.get("instance_type")
             # The module's bastion is explicitly Linux, shared tenancy. Other EC2 needs evidence.
-            supported = (resource["address"] == "aws_instance.bastion[0]"
+            supported = (address_matches(resource["address"], "aws_instance.bastion[0]")
                          and value.get("tenancy") == "default"
                          and value.get("instance_lifecycle") in (None, ""))
             add(resource, f"ec2:{instance}", hours, "Linux on-demand, running for entire period",
