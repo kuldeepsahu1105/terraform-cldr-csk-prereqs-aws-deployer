@@ -909,15 +909,17 @@ terraform destroy -var-file=terraform.tfvars.<name>
 
 ## Optional helper scripts (`scripts/`)
 
-Manual DNS/Route 53 helpers — **not** invoked by Terraform. Follow the [helper configuration checklist and dry-run commands](docs/README-full-reference.md#optional-helper-scripts-scripts) before use; these scripts contain environment-specific sample values.
+Manual DNS/Route 53 helpers — **not** invoked by Terraform. The self-contained
+[CCF DNS toolkit](scripts/ccf-dns/README.md) uses validated flags, dry runs,
+explicit write confirmation, standard AWS credential resolution, and guarded
+Caddy reloads. Do not use scripts and Terraform to manage the same zones or
+records.
 
 | Script | Purpose |
 |---|---|
-| `hosted_zone_creation.sh` | Create zones and parent NS delegation |
-| `ccf_dns_pub.sh` | Public A records + bastion Caddy for CCF |
-| `ccf_dns_prv.sh` | Private records for CCF internal services |
-| `awc_dns_caddy.sh` | AWC DNS and Caddy on bastion |
-| `awc_ds_record_creation.sh` | AWC data services (DS) DNS + Caddyfile |
+| `ccf-dns/create-hosted-zones.sh` | Safely create/reuse zones and parent NS delegation |
+| `ccf-dns/sync-public-records.sh` | Public A records + validated bastion Caddy reload |
+| `ccf-dns/sync-private-records.sh` | Private CCF ALIAS records to the internal NLB |
 
 Prefer Terraform variables (`create_public_hosted_zone`, etc.) for new deployments.
 
