@@ -15,10 +15,15 @@ TF      ?= terraform
 PREFIX  ?=
 export PREFIX
 TF_AUTO_APPROVE ?= no
+PYTHON ?= python3
+INVENTORY ?=
+PRICES ?=
+COST_CONFIG ?=
+BILLING ?=
 
 .PHONY: help help-more init-config list-prefixes show-config show-bastion show-outputs \
 	init validate fmt fmt-check test plan apply destroy workspace outputs output-json \
-	ssh-bastion ice-bastion ssm-bastion docs
+	ssh-bastion ice-bastion ssm-bastion docs cost-report test-cost-report
 
 .DEFAULT_GOAL := help
 
@@ -88,3 +93,15 @@ ssm-bastion:
 
 docs:
 	terraform-docs markdown table --output-file docs/terraform-docs.md --output-mode inject .
+
+# Deliberately independent of tf-wrap: consumes only saved exports, no cloud calls.
+cost-report:
+	@test -n "$(PREFIX)" && test -n "$(INVENTORY)" && test -n "$(PRICES)" && test -n "$(COST_CONFIG)" || \
+		{ echo "Required: PREFIX, INVENTORY, PRICES, COST_CONFIG (see docs/cost-report.md)" >&2; exit 2; }
+	@case "$(PREFIX)" in *[!a-zA-Z0-9_-]*|.|..) echo "Invalid artifact PREFIX" >&2; exit 2;; esac
+	@$(PYTHON) "$(SCRIPTS)/cost_report.py" --inventory "$(INVENTORY)" --prices "$(PRICES)" \
+		--config "$(COST_CONFIG)" $(if $(BILLING),--billing "$(BILLING)",) \
+		--output "$(TF_ROOT)/$(PREFIX)-cost-report-v1"
+
+test-cost-report:
+	@$(PYTHON) -m unittest discover -s tests -p 'test_cost_report.py' -v

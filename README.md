@@ -22,12 +22,13 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Full variable reference | [Input variables](#input-variables) |
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
 | Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
+| Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |
 
 ---
 
 ## Quick Start
 
-**Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for dynamic cost pricing, and curl for operator IP auto-detection. The optional S3 backend template needs Terraform `>= 1.10`.
+**Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for legacy dynamic cost pricing (default on; set `cost_use_dynamic_pricing = false` to avoid live lookup), and curl for operator IP auto-detection. Offline v1 cost reporting needs only Python 3.9+. The optional S3 backend template needs Terraform `>= 1.10`.
 
 **Before any plan/apply:** follow the [pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) for AWS authentication, actual input names, conditional settings, backend setup, and generated-file handling. This module uses **Terraform `.tfvars` files, not an `.env` file**. The sample enables chargeable optional resources; do not run it unchanged. Examples below use `coetest` as a concrete prefix: replace it consistently with your own unique 4–10 character prefix.
 
@@ -120,8 +121,11 @@ make ssm-bastion PREFIX=<name>    # Session Manager
 make ice-bastion PREFIX=<name>    # EC2 Instance Connect (no PEM)
 make ssh-bastion PREFIX=<name>    # SSH + PEM
 
-# 3. Cost estimate (default: on)
+# 3. Legacy incomplete cost estimate (default: on; not actual billed costs)
 cat $(terraform output -raw cost_report_file)
+# Source-traceable TXT/JSON/CSV from saved exports, no cloud calls:
+# make cost-report PREFIX=coetest INVENTORY=... PRICES=... COST_CONFIG=... BILLING=...
+# See docs/cost-report.md for exact formats and commands.
 ```
 
 Pass outputs or the JSON file into `csk-cluster-manager` and `ccf-install` for the next phase.
@@ -187,7 +191,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_parent_ns_delegation` | NS records in parent zone (same or cross-account) |
 | `create_acm_certificate` | Wildcard ACM cert with DNS validation |
 | `write_csk_prereqs_json` | Local `<prefix>-csk-prereqs.json` for installers |
-| `write_cost_report` | Local `<prefix>-cost-report.txt` with cost estimates |
+| `write_cost_report` | Legacy incomplete `<prefix>-cost-report.txt`; source-traceable v1 via `make cost-report` |
 
 **Bastion tooling (when enabled):** Docker, Podman, Ansible, OpenTofu, ORAS, Flux, kubectl, Helm, k9s, jq, yq, kind, clusterctl, Caddy, AWS CLI v2 — installed via cloud-init; Terraform waits up to ~15 min for readiness.
 
@@ -640,6 +644,10 @@ Default: **on** (`write_csk_prereqs_json = true`).
 ---
 
 ## Cost estimate report
+
+**Preferred:** [offline v1 reporting](docs/cost-report.md) adds TXT/JSON/CSV
+inventory, provider-priced charge lines, reconciled rollups and separate recorded
+billed costs without cloud calls. Unknown usage/prices/specs remain explicit.
 
 Default: **on** (`write_cost_report = true`). Writes `<prefix>-cost-report.txt` with hourly/daily/weekly/monthly estimates for NAT, bastion, EFS, S3, and Route 53 resources **this module** creates.
 

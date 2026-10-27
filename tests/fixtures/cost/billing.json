@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "source": "aws-ce:GetCostAndUsage",
+  "collected_at": "2026-02-02T00:00:00Z",
+  "request": {
+    "TimePeriod": {"Start": "2026-01-01", "End": "2026-02-01"},
+    "Granularity": "MONTHLY",
+    "Metrics": ["AmortizedCost"],
+    "Filter": {"And": [
+      {"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": ["000000000000"]}},
+      {"Tags": {"Key": "deployment", "Values": ["test"]}}
+    ]},
+    "GroupBy": [{"Type": "DIMENSION", "Key": "RECORD_TYPE"}]
+  },
+  "response": {
+    "ResultsByTime": [
+      {
+        "TimePeriod": {"Start": "2026-01-01", "End": "2026-02-01"},
+        "Estimated": false,
+        "Total": {},
+        "Groups": [
+          {"Keys": ["Usage"], "Metrics": {"AmortizedCost": {"Amount": "82.005", "Unit": "USD"}}},
+          {"Keys": ["Credit"], "Metrics": {"AmortizedCost": {"Amount": "-2.005", "Unit": "USD"}}}
+        ]
+      }
+    ]
+  }
+}

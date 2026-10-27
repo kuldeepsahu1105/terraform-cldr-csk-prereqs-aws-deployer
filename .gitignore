@@ -23,3 +23,7 @@ override.tf.json
 *.csv
 *-csk-prereqs.json
 *-cost-report.txt
+*-cost-report-v1.json
+*-cost-report-v1.txt
+cost-inputs/
+__pycache__/

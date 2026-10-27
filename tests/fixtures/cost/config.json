@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "account_id": "000000000000",
+  "region": "us-east-1",
+  "currency": "USD",
+  "period": {"start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z"},
+  "monthly_hours": "730",
+  "usage": {
+    "aws_nat_gateway.csk[\"0\"]": {"nat_gb": "100"},
+    "aws_route53_zone.public[0]": {"account_zone_count": "2"}
+  },
+  "price_bindings": {
+    "ec2:t3.medium": {"sku": "TEST-EC2", "rate_code": "TEST-EC2.rate"},
+    "ebs:gp3": {"sku": "TEST-EBS", "rate_code": "TEST-EBS.rate"},
+    "nat:hours": {"sku": "TEST-NAT-H", "rate_code": "TEST-NAT-H.rate"},
+    "nat:gb": {"sku": "TEST-NAT-GB", "rate_code": "TEST-NAT-GB.rate"},
+    "ipv4:hours": {"sku": "TEST-IP", "rate_code": "TEST-IP.rate"},
+    "route53:zone": {"sku": "TEST-DNS", "rate_code": "TEST-DNS.rate"}
+  }
+}

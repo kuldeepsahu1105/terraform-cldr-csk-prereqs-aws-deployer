@@ -15,7 +15,11 @@ INPUT=$(read_input "${1:-}")
 REGION=$(echo "$INPUT" | jq -r '.region // empty')
 INSTANCE_TYPE=$(echo "$INPUT" | jq -r '.instance_type // "t3.medium"')
 
-# Static us-east-1 fallbacks when API lookup fails.
+LOCATION="$REGION"
+DYNAMIC="true"
+SOURCE="aws-pricing-api"
+
+# Compatibility-only constants. Never presented as a source-traceable v1 quote.
 FALLBACK_EC2="0.0416"
 FALLBACK_NAT_HOURLY="0.045"
 FALLBACK_NAT_DATA="0.045"
@@ -25,41 +29,6 @@ FALLBACK_EFS="0.30"
 FALLBACK_S3="0.023"
 FALLBACK_R53="0.50"
 
-LOCATION="$REGION"
-DYNAMIC="false"
-SOURCE="static-fallback"
-
-if [ -z "$REGION" ]; then
-  jq -n \
-    --arg ec2 "$FALLBACK_EC2" \
-    --arg nat_h "$FALLBACK_NAT_HOURLY" \
-    --arg nat_d "$FALLBACK_NAT_DATA" \
-    --arg ipv4 "$FALLBACK_PUBLIC_IPV4" \
-    --arg gp3 "$FALLBACK_GP3" \
-    --arg efs "$FALLBACK_EFS" \
-    --arg s3 "$FALLBACK_S3" \
-    --arg r53 "$FALLBACK_R53" \
-    --arg src "$SOURCE" \
-    --arg dyn "$DYNAMIC" \
-    --arg loc "" \
-    --arg reg "" \
-    '{
-      ec2_hourly_usd: $ec2,
-      nat_hourly_usd: $nat_h,
-      nat_data_per_gb_usd: $nat_d,
-      public_ipv4_hourly_usd: $ipv4,
-      gp3_per_gb_month_usd: $gp3,
-      efs_per_gb_month_usd: $efs,
-      s3_per_gb_month_usd: $s3,
-      route53_zone_month_usd: $r53,
-      pricing_source: $src,
-      dynamic: $dyn,
-      pricing_location: $loc,
-      region: $reg
-    }'
-  exit 0
-fi
-
 pricing_products() {
   local service_code="$1"
   shift
@@ -67,7 +36,10 @@ pricing_products() {
     --region us-east-1 \
     --service-code "$service_code" \
     "$@" \
-    --output json 2>/dev/null || echo '{"PriceList":[]}'
+    --output json || {
+      echo "cost pricing WARNING: legacy API lookup failed; incomplete unverified fallback will be used" >&2
+      echo '{"PriceList":[]}'
+    }
 }
 
 on_demand_usd() {
@@ -92,7 +64,7 @@ pricing_location() {
   echo "$json" | jq -r '[.PriceList[] | fromjson | .product.attributes.location] | first // empty'
 }
 
-if command -v aws >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+if [ -n "$REGION" ] && command -v aws >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   EC2_JSON=$(pricing_products AmazonEC2 \
     --filters \
       "Type=TERM_MATCH,Field=instanceType,Value=${INSTANCE_TYPE}" \
@@ -152,13 +124,15 @@ if command -v aws >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
     [ -n "$EFS_RATE" ] &&
     [ -n "$S3_RATE" ] &&
     [ -n "$R53_RATE" ]; then
-    SOURCE="aws-pricing-api"
-    DYNAMIC="true"
+    :
   else
+    echo "cost pricing WARNING: incomplete legacy prices; mixed API/unverified us-east-1 constants, not an accurate total. Use make cost-report." >&2
     SOURCE="static-fallback-partial-api"
     DYNAMIC="false"
+    LOCATION="mixed-api-and-unverified-us-east-1"
   fi
 else
+  echo "cost pricing WARNING: missing CLI/region; legacy unverified us-east-1 constants, not an accurate total. Use make cost-report." >&2
   EC2_RATE=""
   NAT_HOURLY=""
   NAT_DATA=""
@@ -169,6 +143,7 @@ else
   R53_RATE=""
   SOURCE="static-fallback-no-aws-cli"
   DYNAMIC="false"
+  LOCATION="us-east-1-unverified"
 fi
 
 EC2_RATE=${EC2_RATE:-$FALLBACK_EC2}

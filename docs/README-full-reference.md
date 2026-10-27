@@ -396,7 +396,7 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 | `write_cost_report = true` | Writes `<prefix>-cost-report.txt` locally; `cost_report_file` output set | Resource count |
 | `cost_use_dynamic_pricing = true` | Calls `files/lookup-region-pricing.sh` for `var.aws_region` at plan/apply | External data source |
 | `cost_use_dynamic_pricing = true` | **Requires** AWS CLI + jq; uses `pricing:GetProducts` | Operational |
-| `cost_use_dynamic_pricing = false` | Uses static us-east-1 fallback rates (no Pricing API call) | Logic |
+| `cost_use_dynamic_pricing = false` | Legacy unverified static us-east-1 constants (no Pricing API call) | Logic |
 
 ### Output availability
 
@@ -501,7 +501,7 @@ Review these exact names in `vi terraform.tfvars.coetest` (or `vi terraform.tfva
 | Existing DNS policy scope | `existing_public_hosted_zone_id`, `existing_private_hosted_zone_id` | When the corresponding zone is not created and IAM policies must access it, replace `ZREPLACEPUBLICHOSTEDZONEIDHERE` / `ZREPLACEPRIVATEHOSTEDZONEIDHERE` with actual zone IDs. These inputs scope IAM; they do not import/manage existing zones. |
 | ACM | `create_acm_certificate` | Optional; requires public zone creation. DNS validation also needs the child zone to be publicly delegated/resolvable, including manual delegation where selected. |
 | Local exports | `write_csk_prereqs_json`, `write_cost_report` | Default true. Decide whether installer bundle and estimate are needed; regenerate rather than editing exports. |
-| Pricing | `cost_use_dynamic_pricing`, `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, `cost_assumed_s3_storage_gb`, `cost_bastion_hourly_usd` | With report enabled, dynamic pricing needs AWS CLI, jq, and `pricing:GetProducts`; it can run during plan. Assumptions/rate must be nonnegative; fallback estimates are not quotes. `cost_pricing_region` is deprecated, not a replacement for `aws_region`. |
+| Pricing | `cost_use_dynamic_pricing`, `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, `cost_assumed_s3_storage_gb`, `cost_bastion_hourly_usd` | Legacy dynamic pricing retains default true and needs AWS CLI, jq, and `pricing:GetProducts` during plan. Set false to avoid live lookup. Fallback compatibility is retained with explicit warnings; static estimates are unverified, not quotes. `cost_pricing_region` is accepted but ignored. Use [offline v1 reports](cost-report.md) for traceable evidence. |
 | Destruction safety | `prereqs_force_destroy` | Keep false unless intentionally allowing deletion of non-empty child DNS zones/S3 buckets in a lab teardown. Not required for deployment. |
 
 ### Optional backend checklist
@@ -620,12 +620,12 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 |---|---|---|---|
 | `write_csk_prereqs_json` | `bool` | `true` | Write local `<prefix>-csk-prereqs.json` with VPC, subnets, bastion, DNS, S3, and IAM values |
 | `write_cost_report` | `bool` | `true` | Write local `<prefix>-cost-report.txt` with estimated infrastructure costs |
-| `cost_use_dynamic_pricing` | `bool` | `true` | Query AWS Price List API for `var.aws_region` (requires aws CLI + jq) |
+| `cost_use_dynamic_pricing` | `bool` | `true` | Legacy AWS Price List API; missing-price fallback warns; set false to avoid live lookup |
 | `cost_assumed_nat_data_gb_month` | `number` | `100` | Assumed NAT data processing GB/month per gateway (cost report) |
 | `cost_assumed_efs_storage_gb` | `number` | `50` | Assumed EFS Standard storage GB (cost report) |
 | `cost_assumed_s3_storage_gb` | `number` | `100` | Assumed S3 Standard storage GB (cost report) |
 | `cost_bastion_hourly_usd` | `number` | `0.0416` | Fallback bastion $/hour when dynamic pricing is off or API lookup fails |
-| `cost_pricing_region` | `string` | `us-east-1` | Label used only for static-fallback pricing mode |
+| `cost_pricing_region` | `string` | `us-east-1` | Deprecated, accepted but ignored; static constants are unverified us-east-1 |
 
 ### S3 bucket *(optional)*
 
@@ -1105,6 +1105,12 @@ Example structure:
 
 ## Cost Estimate Report
 
+**Preferred:** [Offline cost report v1](cost-report.md) generates reconciling
+TXT/JSON/CSV from saved Terraform inventory and recorded AWS pricing/Cost Explorer
+exports, with explicit unknowns, coverage and separate actuals. It does not
+query accounts or provision. The interface below is retained for compatibility
+only and is explicitly labeled **deprecated/incomplete**.
+
 When `write_cost_report = true` (default), Terraform writes `<prefix>-cost-report.txt` after apply with **estimated** on-demand costs for resources this module provisions.
 
 | Property | Details |
@@ -1126,7 +1132,7 @@ The report includes per-component and **total** estimates for:
 
 **Not included:** CSK/CCF worker nodes, load balancers, public Route 53 DNS queries, S3 requests, optional EFS throughput/data access, EC2 CPU credits, internet data transfer, CloudWatch, or resources created by downstream installers.
 
-Pricing uses exact **AWS Price List API** usage types, units, and first-tier ranges for `var.aws_region` when `cost_use_dynamic_pricing = true` (default). This excludes similarly named products such as NAT Gateway Provisioned Bandwidth. It requires **AWS CLI** and **jq** at plan/apply time and falls back to static us-east-1 estimates if lookup fails. Set `cost_use_dynamic_pricing = false` to use static prices only (no API call).
+Legacy live pricing retains `cost_use_dynamic_pricing = true` by default for compatibility. Set false to prevent live lookup. It requires **AWS CLI**, **jq**, and `pricing:GetProducts` at plan/apply time. Lookup errors/missing prices retain legacy fallback behavior, now with explicit stderr warnings; no new billing input is required by plan/apply/destroy. Disabled live pricing uses unverified static us-east-1 constants. Neither legacy mode is a complete or source-traceable total; prefer [offline v1](cost-report.md).
 
 Adjust storage/data assumptions via `cost_assumed_nat_data_gb_month`, `cost_assumed_efs_storage_gb`, and `cost_assumed_s3_storage_gb`. This is an estimate only — use **AWS Cost Explorer** for actual billed amounts.
 

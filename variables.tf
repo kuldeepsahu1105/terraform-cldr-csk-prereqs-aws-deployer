@@ -266,19 +266,19 @@ variable "write_csk_prereqs_json" {
 
 variable "write_cost_report" {
   type        = bool
-  description = "When true (default), write local <prefix>-cost-report.txt infrastructure estimates; false omits the file."
+  description = "Write the legacy incomplete <prefix>-cost-report.txt estimate. For source-traceable JSON/CSV/TXT use make cost-report."
   default     = true
 }
 
 variable "cost_use_dynamic_pricing" {
   type        = bool
-  description = "Pricing mode selector. True (default) queries the AWS Price List API for var.aws_region and requires the AWS CLI plus jq; false uses static fallback estimates. Failed dynamic lookup also falls back."
+  description = "When true (legacy default), query AWS Price List API during plan/apply. Requires AWS CLI, jq and pricing:GetProducts. Missing-price fallbacks warn and remain unverified; use make cost-report for source-traceable offline reporting."
   default     = true
 }
 
 variable "cost_pricing_region" {
   type        = string
-  description = "Deprecated pricing region retained for compatibility. Dynamic pricing derives its region from var.aws_region; this value is used only by static fallback behavior."
+  description = "Deprecated compatibility input, ignored. Legacy static constants are unverified us-east-1 prices; live pricing uses aws_region."
   default     = "us-east-1"
 }
 

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "source": "aws-pricing:GetProducts",
+  "collected_at": "2026-01-01T00:00:00Z",
+  "responses": [
+    {
+      "PriceList": [
+        {
+          "serviceCode": "AmazonEC2",
+          "product": {"sku": "TEST-EC2", "attributes": {"regionCode": "us-east-1", "usagetype": "BoxUsage:t3.medium", "instanceType": "t3.medium", "operatingSystem": "Linux", "tenancy": "Shared", "preInstalledSw": "NA", "capacitystatus": "Used", "vcpu": "2", "memory": "4 GiB"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-EC2", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-EC2.rate", "unit": "Hrs", "beginRange": "0", "endRange": "Inf", "pricePerUnit": {"USD": "0.0416"}, "appliesTo": []}}}}}
+        },
+        {
+          "serviceCode": "AmazonEC2",
+          "product": {"sku": "TEST-EBS", "attributes": {"regionCode": "us-east-1", "usagetype": "EBS:VolumeUsage.gp3", "volumeApiName": "gp3"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-EBS", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-EBS.rate", "unit": "GB-Mo", "beginRange": "0", "endRange": "Inf", "pricePerUnit": {"USD": "0.08"}, "appliesTo": []}}}}}
+        },
+        {
+          "serviceCode": "AmazonEC2",
+          "product": {"sku": "TEST-NAT-H", "attributes": {"regionCode": "us-east-1", "usagetype": "NatGateway-Hours"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-NAT-H", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-NAT-H.rate", "unit": "Hrs", "beginRange": "0", "endRange": "Inf", "pricePerUnit": {"USD": "0.045"}, "appliesTo": []}}}}}
+        },
+        {
+          "serviceCode": "AmazonEC2",
+          "product": {"sku": "TEST-NAT-GB", "attributes": {"regionCode": "us-east-1", "usagetype": "NatGateway-Bytes"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-NAT-GB", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-NAT-GB.rate", "unit": "GB", "beginRange": "0", "endRange": "Inf", "pricePerUnit": {"USD": "0.045"}, "appliesTo": []}}}}}
+        },
+        {
+          "serviceCode": "AmazonVPC",
+          "product": {"sku": "TEST-IP", "attributes": {"regionCode": "us-east-1", "usagetype": "PublicIPv4:InUseAddress"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-IP", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-IP.rate", "unit": "Hrs", "beginRange": "0", "endRange": "Inf", "pricePerUnit": {"USD": "0.005"}, "appliesTo": []}}}}}
+        },
+        {
+          "serviceCode": "AmazonRoute53",
+          "product": {"sku": "TEST-DNS", "attributes": {"usagetype": "HostedZone"}},
+          "terms": {"OnDemand": {"test": {"sku": "TEST-DNS", "effectiveDate": "2025-12-01T00:00:00Z", "priceDimensions": {"test": {"rateCode": "TEST-DNS.rate", "unit": "HostedZone", "beginRange": "0", "endRange": "25", "pricePerUnit": {"USD": "0.50"}, "appliesTo": []}}}}}
+        }
+      ]
+    }
+  ]
+}
