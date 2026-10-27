@@ -186,6 +186,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_s3_bucket` | `<prefix>-<s3_bucket_name>` bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
 | `create_iam_user` + `create_iam_policies` | Scoped IAM user + 4 CCF/CSK policies + local credentials CSV |
+| `enable_hosted_ccf_registration` | Isolated hosted CCF AWS credential handoff/transport (default off) |
 | `create_public_hosted_zone` | Public Route 53 zone `<prefix>.<parent>` |
 | `create_private_hosted_zone` | VPC-associated private zone (same DNS name) |
 | `create_parent_ns_delegation` | NS records in parent zone (same or cross-account) |
@@ -602,6 +603,31 @@ When zones are not created here, set `existing_public_hosted_zone_id` and `exist
 
 ---
 
+## Hosted CCF cloud credentials
+
+Hosted/managed CCF is an **alternative onboarding path** for registering AWS credentials directly with hosted CCF. It is independent of the normal **CSK → self-managed CCF → AWC** flow and is explicitly disabled by default:
+
+```hcl
+enable_hosted_ccf_registration = true
+hosted_ccf_url                 = "https://ccf.example.com"
+hosted_ccf_domain              = "my-organization"
+hosted_ccf_robot_access_key    = var.robot_access_key
+hosted_ccf_robot_secret_key    = var.robot_secret_key
+hosted_ccf_credential_name     = "csk01-aws"
+hosted_ccf_aws_account_id      = "123456789012"
+hosted_ccf_transport_mode      = "manual"
+```
+
+Inject both `hosted_ccf_aws_access_key_id` and `hosted_ccf_aws_secret_access_key` through `TF_VAR_*` or an approved secret manager. Manual mode validates the complete handoff and performs no request.
+
+`terraform output hosted_ccf_handoff` returns only the CCF URL/domain, credential name, provider, AWS account/region, and transport mode for an operator-driven handoff. It never contains robot or AWS key material.
+
+No authoritative public hosted CCF credential endpoint, robot authentication scheme, or AWS payload schema is available. Therefore the module does **not** guess one or include an HTTP client. `external` mode can invoke an approved executable that implements a verified contract. See [`modules/hosted_ccf_registration`](modules/hosted_ccf_registration/README.md).
+
+Robot and AWS keys are sensitive, excluded from outputs and `<prefix>-csk-prereqs.json`, and never placed in transport command arguments or files by this module. Terraform `sensitive` redacts CLI display but does **not** prevent values from entering state on the Terraform versions supported here. Protect remote state with encryption and strict ACLs, inject secrets with `TF_VAR_*` or an approved secret manager, and rotate credentials after use.
+
+---
+
 ## Route 53 hosted zones
 
 | Zone | Flag | DNS name |
@@ -706,6 +732,8 @@ bastion_ssm_only=true         → bastion_enable_ssm=true
 create_acm_certificate=true   → create_public_hosted_zone=true
 create_s3_bucket=true         → s3_bucket_name non-empty
 create_iam_policies=true      → create_iam_user=true
+enable_hosted_ccf_registration=true → CCF/robot/credential/AWS fields required
+hosted_ccf_transport_mode=external → absolute approved transport executable required
 create_parent_ns_delegation   → create_public_hosted_zone=true
 parent_hosted_zone_role_arn   → create_public_hosted_zone + create_parent_ns_delegation
 cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
@@ -736,6 +764,8 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 | `create_s3_bucket = true` | `s3_bucket_name` non-empty → bucket `<prefix>-<s3_bucket_name>` |
 | `s3_bucket_advanced_features = true` | S3 bucket must exist |
 | `create_iam_policies = true` | `create_iam_user = true` |
+| `enable_hosted_ccf_registration = true` | Complete hosted CCF and AWS credential handoff required |
+| `hosted_ccf_transport_mode = "external"` | Absolute approved transport executable required |
 | `create_parent_ns_delegation = true` | `create_public_hosted_zone = true` |
 | `create_acm_certificate = true` | `create_public_hosted_zone = true` |
 | `write_csk_prereqs_json = true` | Writes local JSON; sets output path |
@@ -756,6 +786,7 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 | **Bastion** | `create_bastion`, `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_allowed_cidrs` | SSM on; bastion off by default |
 | **Storage** | `create_efs`, `create_s3_bucket`, `s3_bucket_name`, `s3_bucket_advanced_features` | Off by default |
 | **IAM** | `create_iam_user`, `create_iam_policies`, `iam_additional_name_patterns` | Off by default |
+| **Hosted CCF** | `enable_hosted_ccf_registration`, `hosted_ccf_*` | Off; manual transport |
 | **DNS** | `parent_hosted_zone`, `create_public_hosted_zone`, `create_private_hosted_zone`, `create_parent_ns_delegation`, `create_acm_certificate` | Zones on; ACM off |
 | **Exports** | `write_csk_prereqs_json`, `write_cost_report`, `cost_use_dynamic_pricing` | Both exports on |
 | **Tags** | `owner`, `tags` | Merged into all resources |
@@ -812,6 +843,8 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 | `s3_bucket_advanced_features` | `false` | Versioning, SSE, lifecycle |
 | `create_iam_user` | `false` | Restricted deployer user |
 | `create_iam_policies` | `false` | Four scoped policies |
+| `enable_hosted_ccf_registration` | `false` | Validate/register an AWS credential with hosted CCF |
+| `hosted_ccf_transport_mode` | `manual` | Safe handoff; `external` invokes an approved transport |
 | `create_efs` | `false` | Shared NFS storage |
 | `parent_hosted_zone` | `clouderapartners.click` | Parent domain |
 | `create_public_hosted_zone` | `true` | Public child zone |

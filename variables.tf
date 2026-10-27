@@ -385,6 +385,84 @@ variable "iam_additional_name_patterns" {
   default     = []
 }
 
+# ------- Hosted CCF cloud credential registration (optional) -------
+
+variable "enable_hosted_ccf_registration" {
+  description = "Enable the isolated hosted CCF cloud-credential registration integration. Default false preserves the normal CSK -> self-managed CCF -> AWC flow."
+  type        = bool
+  default     = false
+}
+
+variable "hosted_ccf_url" {
+  description = "Hosted CCF base URL. Required when enable_hosted_ccf_registration is true."
+  type        = string
+  default     = ""
+}
+
+variable "hosted_ccf_domain" {
+  description = "Hosted CCF domain or organization. Required when enable_hosted_ccf_registration is true."
+  type        = string
+  default     = ""
+}
+
+variable "hosted_ccf_robot_access_key" {
+  description = "Hosted CCF robot user access key."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "hosted_ccf_robot_secret_key" {
+  description = "Hosted CCF robot user secret key."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "hosted_ccf_credential_name" {
+  description = "Name for the AWS cloud credential in hosted CCF."
+  type        = string
+  default     = ""
+}
+
+variable "hosted_ccf_aws_account_id" {
+  description = "Twelve-digit AWS account ID associated with the hosted CCF credential."
+  type        = string
+  default     = ""
+}
+
+variable "hosted_ccf_aws_region" {
+  description = "AWS region associated with the hosted CCF credential. Defaults to aws_region when empty."
+  type        = string
+  default     = ""
+}
+
+variable "hosted_ccf_aws_access_key_id" {
+  description = "AWS access key ID for hosted CCF. Required when registration is enabled."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "hosted_ccf_aws_secret_access_key" {
+  description = "AWS secret access key for hosted CCF. Required when registration is enabled."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "hosted_ccf_transport_mode" {
+  description = "Hosted CCF transport mode. manual validates a safe handoff; external invokes an operator-supplied executable with secrets in its environment."
+  type        = string
+  default     = "manual"
+}
+
+variable "hosted_ccf_transport_command" {
+  description = "Absolute path to an operator-supplied hosted CCF transport executable. Required only for external transport."
+  type        = string
+  default     = ""
+}
+
 variable "create_efs" {
   description = "When true, create <prefix>-ccf-awc-efs and mount targets in all private subnets. False (default) omits EFS."
   type        = bool

@@ -166,6 +166,11 @@ output "iam_user_name" {
   description = "Restricted IAM user"
 }
 
+output "hosted_ccf_handoff" {
+  value       = var.enable_hosted_ccf_registration ? module.hosted_ccf_registration.handoff : null
+  description = "Non-secret hosted CCF handoff metadata; robot and AWS credential values are never included"
+}
+
 ########################################
 # Route53 Public Hosted Zone
 ########################################

@@ -56,6 +56,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | `s3_bucket_advanced_features = true` | S3 versioning, SSE-S3 encryption, public access block, noncurrent-version lifecycle |
 | `create_iam_user = true` | Scoped IAM user with locally exported access keys |
 | `create_iam_policies = true` | Five CCF/CSK IAM policies attached to the IAM user |
+| `enable_hosted_ccf_registration = true` | Hosted CCF AWS credential handoff or verified pluggable transport |
 | `create_public_hosted_zone = true` | Delegated public Route 53 hosted zone |
 | `create_private_hosted_zone = true` | VPC-associated private Route 53 hosted zone |
 | `create_parent_ns_delegation = true` | NS records in parent zone (same account, or cross-account via `parent_hosted_zone_role_arn`) |
@@ -79,6 +80,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 | **Bastion host** | `modules/bastion` | EC2 instance, TLS key generation, SSH/SSM access, operator IP lookup, cloud-init readiness probe |
 | **EFS storage** | `modules/efs` | Encrypted file system, NFS security group, mount targets in every private subnet |
 | **IAM user & policies** | `modules/identity` | Restricted IAM user, five policies, local credentials CSV |
+| **Hosted CCF integration** | `hosted_ccf.tf`, `modules/hosted_ccf_registration/` | Default-off AWS credential handoff and pluggable external transport |
 | **DNS and certificate** | `modules/dns` | Public/private zones, NS delegation, and optional wildcard ACM validation |
 | **Prerequisites JSON** | `prereqs_json.tf` | Local `<prefix>-csk-prereqs.json` for downstream CSK/CCF installers |
 | **Cost estimate report** | `cost_report.tf` | Local `<prefix>-cost-report.txt` with regional on-demand cost estimates |
@@ -373,6 +375,17 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 | `create_public_hosted_zone = false` | Route 53 IAM policy uses `existing_public_hosted_zone_id` | Logic |
 | `create_private_hosted_zone = false` | Route 53 IAM policy uses `existing_private_hosted_zone_id` | Logic |
 
+### Hosted CCF cloud credential registration
+
+| When | Then | Enforced by |
+|---|---|---|
+| `enable_hosted_ccf_registration = false` | No registration contract or transport resources | Module resource count |
+| `enable_hosted_ccf_registration = true` | HTTPS CCF URL, domain/org, robot keys, credential name, AWS account/region, and AWS key pair required | Module preconditions |
+| `hosted_ccf_transport_mode = "manual"` | Validates handoff only; no network request | Module resource count |
+| `hosted_ccf_transport_mode = "external"` | Absolute operator-supplied executable required | Module preconditions |
+
+Hosted CCF is an alternative to, and does not alter, the normal CSK → self-managed CCF → AWC flow. No authoritative public hosted CCF endpoint, robot authentication scheme, or provider payload schema is available, so this implementation deliberately supplies no guessed defaults.
+
 ### Route 53 and ACM
 
 | When | Then | Enforced by |
@@ -410,6 +423,7 @@ Rules enforced by **variable validation**, resource `count`/`for_each` logic, or
 | `s3_bucket_*` | `create_s3_bucket = true` and `s3_bucket_name != ""` |
 | `iam_user_name` | `create_iam_user = true` |
 | `iam_policy_names` | `create_iam_policies = true` |
+| `hosted_ccf_handoff` | `enable_hosted_ccf_registration = true`; contains non-secret handoff metadata only |
 | `route53_*` | Respective `create_*_hosted_zone = true` |
 | `acm_certificate_arn` | `create_acm_certificate = true` and `create_public_hosted_zone = true` |
 | `csk_prereqs_json_file` | `write_csk_prereqs_json = true` |
@@ -427,6 +441,8 @@ create_acm_certificate=true → create_public_hosted_zone=true
 create_s3_bucket=true     → s3_bucket_name must be non-empty for bucket to exist
 s3_bucket_advanced_features=true → create_s3_bucket=true + s3_bucket_name set
 create_iam_policies=true  → create_iam_user=true (required)
+enable_hosted_ccf_registration=true → complete hosted CCF + AWS credential inputs required
+hosted_ccf_transport_mode=external → absolute approved transport executable required
 create_parent_ns_delegation=true → create_public_hosted_zone=true (required)
 parent_hosted_zone_role_arn set → create_public_hosted_zone=true + create_parent_ns_delegation=true
 write_cost_report=true      → cost_report_file output + local txt file
@@ -642,6 +658,25 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `create_iam_user` | `bool` | `false` | Create IAM user `<prefix>-csk-ccf-awc-restricted` and export credentials CSV |
 | `create_iam_policies` | `bool` | `false` | Create and attach five IAM policies to the user |
 | `iam_additional_name_patterns` | `list(string)` | `[]` | Extra wildcard name patterns beyond the default `<prefix>-*` |
+
+### Hosted CCF cloud credential registration *(optional)*
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `enable_hosted_ccf_registration` | `bool` | `false` | Enable the isolated hosted CCF integration |
+| `hosted_ccf_url` | `string` | `""` | Hosted CCF HTTPS base URL |
+| `hosted_ccf_domain` | `string` | `""` | Hosted CCF domain or organization |
+| `hosted_ccf_robot_access_key` | sensitive `string` | `""` | Robot user access key |
+| `hosted_ccf_robot_secret_key` | sensitive `string` | `""` | Robot user secret key |
+| `hosted_ccf_credential_name` | `string` | `""` | AWS cloud credential name |
+| `hosted_ccf_aws_account_id` | `string` | `""` | Twelve-digit AWS account ID |
+| `hosted_ccf_aws_region` | `string` | `""` | AWS region; empty uses `aws_region` |
+| `hosted_ccf_aws_access_key_id` | sensitive `string` | `""` | AWS access key ID; required when enabled |
+| `hosted_ccf_aws_secret_access_key` | sensitive `string` | `""` | AWS secret access key; required when enabled |
+| `hosted_ccf_transport_mode` | `string` | `manual` | `manual` handoff or approved `external` transport |
+| `hosted_ccf_transport_command` | `string` | `""` | Absolute executable path for external mode |
+
+Sensitive variables are redacted from normal Terraform output and never written to outputs, prereqs JSON, generated files, or command arguments by this module. Terraform `sensitive` is not ephemeral: values may remain in state. Use encrypted access-controlled remote state, inject values through `TF_VAR_*` or an approved secret manager, and rotate them after registration.
 
 ### EFS *(optional)*
 

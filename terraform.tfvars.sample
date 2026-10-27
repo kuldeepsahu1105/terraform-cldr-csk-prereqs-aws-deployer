@@ -140,6 +140,27 @@ create_iam_user     = true
 create_iam_policies = true
 # The generated IAM user name is always "<prefix>-csk-ccf-awc-restricted".
 
+# ------- Hosted CCF cloud credential registration (optional; default OFF) -------
+# This is an alternative to the normal CSK -> self-managed CCF -> AWC flow.
+# Manual mode validates a secure handoff but performs no request because no
+# authoritative public hosted CCF endpoint/auth/payload contract is available.
+# Supply secrets with TF_VAR_* or an approved secret manager, not committed tfvars.
+#
+# enable_hosted_ccf_registration = true
+# hosted_ccf_url                 = "https://ccf.example.com"
+# hosted_ccf_domain              = "my-organization"
+# hosted_ccf_robot_access_key    = "" # sensitive; inject securely
+# hosted_ccf_robot_secret_key    = "" # sensitive; inject securely
+# hosted_ccf_credential_name     = "phnxai-aws"
+# hosted_ccf_aws_account_id      = "123456789012"
+# hosted_ccf_aws_region          = "us-east-1" # empty uses aws_region
+# hosted_ccf_aws_access_key_id     = ""
+# hosted_ccf_aws_secret_access_key = ""
+#
+# Keep manual unless an approved transport executable implements a verified contract.
+# hosted_ccf_transport_mode    = "external"
+# hosted_ccf_transport_command = "/opt/company/bin/register-hosted-ccf"
+
 ## EFS (optional)
 ### Set true to create "<prefix>-ccf-awc-efs" with mount targets in every private subnet; set false to omit EFS.
 
