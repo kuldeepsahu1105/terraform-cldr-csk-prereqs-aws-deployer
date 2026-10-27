@@ -119,9 +119,11 @@ terraform-cldr-csk-prereqs-deployer/
     ├── lookup-operator-public-ip.sh             # Operator public IP lookup with fallbacks
     └── lookup-region-pricing.sh                 # Regional AWS Price List API lookup for cost report
 └── scripts/                         # Optional manual DNS/Route53 helpers (not run by Terraform)
-    ├── hosted_zone_creation.sh
-    ├── ccf_dns_pub.sh
-    ├── ccf_dns_prv.sh
+    ├── ccf-dns/
+    │   ├── create-hosted-zones.sh
+    │   ├── sync-public-records.sh
+    │   ├── sync-private-records.sh
+    │   └── lib/caddy-reload.sh
     ├── awc_dns_caddy.sh
     └── awc_ds_record_creation.sh
 ```
@@ -1198,35 +1200,29 @@ Uses S3 native locking (`use_lockfile = true`; requires Terraform `>= 1.10`).
 
 ## Optional helper scripts (`scripts/`)
 
-Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not invoked by this module). They do not load tfvars or an `.env` file. Edit only the selected script's source configuration; do not run these in parallel with Terraform managing the same zones/records.
+Shell scripts for **manual** DNS and Route 53 tasks outside Terraform (not
+invoked by this module). Prefer this module's Terraform variables for new
+deployments. Operators must choose either Terraform or scripts as the lifecycle
+owner for a zone/record; never run both against the same resources.
 
-| Edit command | Required environment-specific review | Optional/derived values |
-|---|---|---|
-| `vi scripts/hosted_zone_creation.sh` | `AWS_REGION`, `HOSTED_ZONE_NAME`, `VPC_ID`, `VPC_REGION`; confirm parent zone ownership and VPC association | `PARENT_HOSTED_ZONE`, `PARENT_HOSTED_ZONE_ID` may be auto-detected when empty. Leave generated `CALLER_REFERENCE`, result IDs, and `NS_RECORDS` alone. |
-| `vi scripts/ccf_dns_pub.sh` | `BASE_DOMAIN`, `PREFIX`, `BASTION_IP`, `NLB_DNS`, `RECORDS` | `HOSTED_ZONE_ID` may be auto-discovered; review `TTL`, `CADDY_FILE_NAME`, `CADDY_OUT_DIR`. `CLUSTER_DOMAIN` is derived. |
-| `vi scripts/ccf_dns_prv.sh` | `BASE_DOMAIN`, `PREFIX`, `REGION`, `NLB_DNS`, `RECORDS`; confirm private zone is associated with the intended VPC | `PRIVATE_HOSTED_ZONE_ID`, `NLB_HOSTED_ZONE_ID` may be discovered when empty. `CLUSTER_DOMAIN` is derived. |
-| `vi scripts/awc_dns_caddy.sh` | `DOMAIN`, `PREFIX`, `BASTION_IP`, `ELB`, `RECORDS` | `HOSTED_ZONE_ID` may be discovered; review `TTL`, `CADDY_FILE_NAME`, `CADDY_OUT_DIR`. `CLUSTER_DOMAIN` is derived. |
-| `vi scripts/awc_ds_record_creation.sh` | `DOMAIN`, `PREFIX`, `BASTION_IP`, `CAI_ING_NLB`, `CDE_ING_NLB`, `CDF_ING_NLB`, `CDV_ING_NLB`, `CDX_ING_NLB`, `CLE_ING_NLB`, `COS_ING_NLB`, `CSA_ING_NLB`, `CSM_ING_NLB`, `CWO_ING_NLB`; review `SERVICE_ELB`, `SERVICE_CLUSTER`, `SERVICE_RECORDS` for intended services | `HOSTED_ZONE_ID` may be discovered; review `TTL`, `CADDY_OUT_DIR`. |
+The supported CCF toolkit is documented in
+[`scripts/ccf-dns/README.md`](../scripts/ccf-dns/README.md). It accepts
+validated flags rather than source edits, uses standard AWS CLI profile/SSO/role
+resolution, reuses unique exact-match hosted zones, requires `--yes` for writes,
+and supports `--dry-run`. Start with each script's `--help`.
 
-These scripts' `PREFIX` values are hostname/service labels (for example `ccf` or `awc`), not automatically the Terraform deployment prefix: verify the resulting FQDNs against the installed cluster. Replace hardcoded sample IPs/NLB hostnames/domains with actual outputs; do not rely on shell exports to override assignments in the config block. Only the `${HOSTED_ZONE_ID:-}`-style fields explicitly preserve environment overrides. Confirm auto-discovered zone IDs, public/private type, AWS account, and region before allowing writes.
+Use Bash 4.4+, AWS CLI v2, and `jq`. Dry runs still query AWS, so verify
+`aws sts get-caller-identity`, the resolved public/private zone type, account,
+region, records, and proxy targets before a separate authorized write run.
 
-Use Bash 4.4+ for consistency with the operator tools (DS also uses associative arrays), AWS CLI credentials from the [identity checklist](#aws-identity-and-credential-checklist), and jq for record/Caddy helpers. Check syntax and preview **only the chosen helper** first:
+The public helper generates Caddy snippets and validates the main Caddyfile
+before reloading the service when writing to the live snippet directory.
+Upstream TLS verification remains enabled by default. The legacy source
+behavior is available only through the explicitly warned
+`--tls-insecure-skip-verify` flag.
 
-```bash
-for script in scripts/hosted_zone_creation.sh scripts/ccf_dns_pub.sh scripts/ccf_dns_prv.sh scripts/awc_dns_caddy.sh scripts/awc_ds_record_creation.sh; do
-  bash -n "$script" || exit 1
-done
-
-bash scripts/hosted_zone_creation.sh --dry-run
-bash scripts/ccf_dns_pub.sh all --dry-run
-bash scripts/ccf_dns_prv.sh --dry-run
-bash scripts/awc_dns_caddy.sh all --dry-run
-bash scripts/awc_ds_record_creation.sh all --dry-run
-```
-
-Dry runs may still query AWS; they are not offline tests. Inspect the resolved zones, records, and proxy targets before a separate authorized write run. `route53`, `caddy`, and `all` select the public/DS helpers' operation; Caddy modes generate local files under `CADDY_OUT_DIR` (or `--out-dir`), so run on the intended host and verify destination permissions. Do not hand-edit generated snippets or treat preview success as proof of network reachability.
-
-Prefer this module's Terraform variables (`create_public_hosted_zone`, `create_private_hosted_zone`, etc.) for new CSK/CCF prerequisite deployments.
+The older top-level DNS scripts remain for compatibility and contain
+environment-specific values. Do not use them for new CCF workflows.
 
 ---
 

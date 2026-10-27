@@ -31,8 +31,14 @@ jobs:
       - name: Module architecture contract
         run: make test
 
-      - name: Shellcheck bastion bootstrap
+      - name: Shellcheck operator scripts
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
           shellcheck --severity=warning files/bastion-csk-installer-prereqs.sh.tftpl || true
+          shellcheck --severity=warning \
+            scripts/ccf-dns/create-hosted-zones.sh \
+            scripts/ccf-dns/sync-public-records.sh \
+            scripts/ccf-dns/sync-private-records.sh \
+            scripts/ccf-dns/lib/caddy-reload.sh \
+            tests/ccf-dns-caddy-reload.sh
