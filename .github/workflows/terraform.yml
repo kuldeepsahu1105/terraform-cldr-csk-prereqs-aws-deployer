@@ -3,8 +3,14 @@ name: Terraform CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "dashboards/grafana/**"
+      - ".github/workflows/grafana-dashboards.yml"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "dashboards/grafana/**"
+      - ".github/workflows/grafana-dashboards.yml"
 
 permissions:
   contents: read

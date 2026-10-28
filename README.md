@@ -21,6 +21,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Connect to the bastion | [Bastion host](#bastion-host) |
 | Full variable reference | [Input variables](#input-variables) |
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
+| Import the Grafana monitoring dashboard | [Grafana dashboards](#grafana-dashboards) |
 | Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
 | Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |
 
@@ -131,6 +132,12 @@ cat $(terraform output -raw cost_report_file)
 Pass outputs or the JSON file into `csk-cluster-manager` and `ccf-install` for the next phase.
 
 > **Prefix matters:** Pick one `prefix` (4–10 chars) and reuse it everywhere — downstream CSK, CCF, and AWC resources **must** match it or the restricted IAM user will hit `AccessDenied`. See [IAM resources](#iam-resources).
+
+---
+
+## Grafana dashboards
+
+The portable [Cloudera platform overview dashboard](dashboards/grafana/README.md) covers Kubernetes health, alerts, and CPU and memory usage.
 
 ---
 
