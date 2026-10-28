@@ -53,6 +53,11 @@ run "root_defaults_and_optional_outputs" {
     condition     = output.bastion_ccf_dns_install_path == ""
     error_message = "Toolkit installation must remain inert when no bastion is created."
   }
+
+  assert {
+    condition     = var.bastion_ssh_private_key_file == null
+    error_message = "The default bastion SSH private key path must remain null-safe under Terraform 1.9."
+  }
 }
 
 run "all_component_modules_plan_together" {

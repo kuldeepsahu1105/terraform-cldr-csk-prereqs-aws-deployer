@@ -22,7 +22,7 @@ COST_CONFIG ?=
 BILLING ?=
 
 .PHONY: help help-more init-config list-prefixes show-config show-bastion show-outputs \
-	init validate fmt fmt-check test plan apply destroy workspace outputs output-json \
+	init validate fmt fmt-check dashboard-test test plan apply destroy workspace outputs output-json \
 	ssh-bastion ice-bastion ssm-bastion docs cost-report test-cost-report
 
 .DEFAULT_GOAL := help
@@ -60,7 +60,11 @@ fmt:
 fmt-check:
 	@$(TF) -chdir="$(TF_ROOT)" fmt -check -recursive
 
+dashboard-test:
+	@$(PYTHON) "$(TF_ROOT)/dashboards/grafana/validate.py"
+
 test:
+	@$(MAKE) dashboard-test
 	@bash "$(TF_ROOT)/tests/module-architecture.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-caddy-reload.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-awc.sh"
