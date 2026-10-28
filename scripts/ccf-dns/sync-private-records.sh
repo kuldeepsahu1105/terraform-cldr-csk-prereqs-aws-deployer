@@ -11,6 +11,7 @@ AWS_PROFILE=""
 DRY_RUN=false
 CONFIRM=false
 RECORD_LABELS=()
+RECORD_FQDNS=()
 DEFAULT_RECORD_LABELS=(app api hub grafana prometheus eks-proxy tekton agent storybook)
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -26,7 +27,7 @@ Creates or updates private Route53 A ALIAS records for CCF services.
 
 Required:
   --base-domain DOMAIN       Private zone containing the CCF records
-  --prefix LABEL             CCF cluster DNS label
+  --prefix LABEL             CCF cluster DNS label unless --fqdn is supplied
   --region REGION            Region containing the NLB
   --nlb-dns HOSTNAME         Exact NLB DNS name
 
@@ -34,6 +35,7 @@ Options:
   --private-zone-id ID       Select the private zone if duplicates exist
   --nlb-hosted-zone-id ID    Avoid ELBv2 discovery when already known
   --record LABEL             Service label; repeat to replace the default list
+  --fqdn FQDN                Full record name; repeat for nested/AWC aliases
   --profile PROFILE          AWS CLI named profile; normal AWS resolution is default
   --yes                      Authorize Route53 record writes
   --dry-run                  Query and preview without writes
@@ -109,6 +111,9 @@ record_fqdns() {
   for label in "${RECORD_LABELS[@]}"; do
     printf '%s.%s.%s\n' "$label" "$PREFIX" "$BASE_DOMAIN"
   done
+  if [[ "${#RECORD_FQDNS[@]}" -gt 0 ]]; then
+    printf '%s\n' "${RECORD_FQDNS[@]}"
+  fi
 }
 
 main() {
@@ -121,6 +126,7 @@ main() {
       --private-zone-id) require_value "$@"; PRIVATE_HOSTED_ZONE_ID="$2"; shift 2 ;;
       --nlb-hosted-zone-id) require_value "$@"; NLB_HOSTED_ZONE_ID="$2"; shift 2 ;;
       --record) require_value "$@"; RECORD_LABELS+=("$2"); shift 2 ;;
+      --fqdn) require_value "$@"; RECORD_FQDNS+=("$2"); shift 2 ;;
       --profile) require_value "$@"; AWS_PROFILE="$2"; shift 2 ;;
       --yes) CONFIRM=true; shift ;;
       --dry-run) DRY_RUN=true; shift ;;
@@ -130,7 +136,9 @@ main() {
   done
 
   [[ -n "$BASE_DOMAIN" ]] || die "--base-domain is required."
-  [[ -n "$PREFIX" ]] || die "--prefix is required."
+  if [[ "${#RECORD_FQDNS[@]}" -eq 0 ]]; then
+    [[ -n "$PREFIX" ]] || die "--prefix is required unless --fqdn is supplied."
+  fi
   [[ -n "$REGION" ]] || die "--region is required."
   [[ -n "$NLB_DNS" ]] || die "--nlb-dns is required."
   BASE_DOMAIN="$(normalize_domain "$BASE_DOMAIN")"
@@ -138,11 +146,18 @@ main() {
   NLB_DNS="$(normalize_domain "$NLB_DNS")"
   validate_domain "$BASE_DOMAIN"
   validate_domain "$NLB_DNS"
-  validate_label "$PREFIX"
+  [[ -z "$PREFIX" ]] || validate_label "$PREFIX"
   [[ "$REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]] || die "Invalid AWS region: $REGION"
-  if [[ "${#RECORD_LABELS[@]}" -eq 0 ]]; then RECORD_LABELS=("${DEFAULT_RECORD_LABELS[@]}"); fi
+  if [[ "${#RECORD_LABELS[@]}" -eq 0 && "${#RECORD_FQDNS[@]}" -eq 0 ]]; then
+    RECORD_LABELS=("${DEFAULT_RECORD_LABELS[@]}")
+  fi
   local label
   for label in "${RECORD_LABELS[@]}"; do validate_label "$label"; done
+  local index
+  for index in "${!RECORD_FQDNS[@]}"; do
+    RECORD_FQDNS[$index]="$(normalize_domain "${RECORD_FQDNS[$index]}")"
+    validate_domain "${RECORD_FQDNS[$index]}"
+  done
   [[ -z "$AWS_PROFILE" ]] || AWS_ARGS=(--profile "$AWS_PROFILE")
 
   command -v aws >/dev/null 2>&1 || die "'aws' is required."

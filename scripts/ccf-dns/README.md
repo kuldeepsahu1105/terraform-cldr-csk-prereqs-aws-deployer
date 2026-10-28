@@ -1,7 +1,7 @@
 # CCF DNS and Caddy toolkit
 
-These scripts manage CCF Route53 zones/records and generate the bastion Caddy
-snippet. They are manual operator tools and are not invoked by Terraform.
+These scripts manage CCF and AWC Route53 records and generate bastion Caddy
+snippets. They are manual operator tools and are not invoked by Terraform.
 
 ## Ownership boundary
 
@@ -48,7 +48,8 @@ account/profile before allowing writes.
    Traefik NLB DNS name.
 3. Sync private ALIAS records to the NLB.
 4. Sync public A records to the bastion and generate the Caddy snippet.
-5. Verify public DNS, upstream reachability, and Caddy logs.
+5. If AWC is installed, sync its core and Data Services records/snippets.
+6. Verify public DNS, upstream reachability, and Caddy logs.
 
 Dry runs still query AWS but never submit Route53 changes, write Caddy files, or
 reload Caddy.
@@ -97,6 +98,58 @@ scripts/ccf-dns/sync-public-records.sh all \
   --dry-run
 ```
 
+Preview the three AWC core records (`console`, `knox`, and `registry`) and their
+single deterministic `awc.caddyfile`:
+
+```bash
+scripts/ccf-dns/sync-awc-core.sh all \
+  --base-domain CHILD.EXAMPLE.COM \
+  --prefix AWC_LABEL \
+  --bastion-ip BASTION_IPV4 \
+  --target AWC_ELB_OR_NLB_DNS \
+  --dry-run
+```
+
+Preview AWC Data Services (DS) records and per-service snippets:
+
+```bash
+scripts/ccf-dns/sync-awc-data-services.sh all \
+  --base-domain CHILD.EXAMPLE.COM \
+  --prefix ENV_LABEL \
+  --bastion-ip BASTION_IPV4 \
+  --target cai=CAI_NLB_DNS \
+  --target cde=CDE_NLB_DNS \
+  --target cdf=CDF_NLB_DNS \
+  --target cdv=CDV_NLB_DNS \
+  --target cdx=CDX_NLB_DNS \
+  --target cle=CLE_NLB_DNS \
+  --target cos=COS_NLB_DNS \
+  --target csa=CSA_NLB_DNS \
+  --target csm=CSM_NLB_DNS \
+  --target cwo=CWO_NLB_DNS \
+  --dry-run
+```
+
+Here, **DS means Data Services**, not DNSSEC delegation signer records. The
+workflow intentionally implements no DNSSEC DS-record behavior. Its inventory
+is the legacy AWC set: 10 service groups and 29 public hostnames (CAI 3, CDE 3,
+CDF 4, CDV 2, CDX 2, CLE 3, COS 2, CSA 2, CSM 6, CWO 2). Each service has one
+required upstream mapping and one `awc-ds-<service>.caddyfile`. A live run
+generates every snippet, validates the imported Caddy configuration once, and
+reloads Caddy once.
+
+Private aliases can include the same nested names by repeating full FQDNs:
+
+```bash
+scripts/ccf-dns/sync-private-records.sh \
+  --base-domain CHILD.EXAMPLE.COM \
+  --region us-east-1 \
+  --nlb-dns INTERNAL_NLB_DNS \
+  --fqdn console.AWC_LABEL.CHILD.EXAMPLE.COM \
+  --fqdn nested.service.AWC_LABEL.CHILD.EXAMPLE.COM \
+  --dry-run
+```
+
 For a live write, add `--yes`. The default Caddy output directory is
 `/etc/caddy/Caddyfile.d`; when writing there, the script validates the main
 configuration before `systemctl reload caddy`. Set these documented environment
@@ -125,7 +178,17 @@ it permits man-in-the-middle attacks between Caddy and the upstream.
 
 Run each script with `--help` for all flags. Use repeated `--record LABEL`
 arguments to replace the default CCF service label set. Use repeated
-`--fqdn FQDN` arguments for AWC and data-service names that are not simple
-labels below `<prefix>.<base-domain>`. Run the command once per shared NLB,
-using a distinct `--caddy-file`, when service groups have different upstreams.
-This replaces the former hard-coded root-level CCF/AWC DNS scripts.
+`--fqdn FQDN` arguments for nested public or private aliases.
+
+## Optional external-dns values
+
+[`external-dns-values.example.yaml`](external-dns-values.example.yaml) is a
+sanitized AWC Helm-values fragment. Parameterize the domains, region, and
+existing Secret reference, or preferably replace static credentials with
+IRSA/workload identity. The example contains no credential values and defaults
+to `policy: upsert-only`.
+
+Setting external-dns to `policy: sync` allows it to delete records it owns when
+their source objects disappear. Enable that policy only after confirming the
+TXT ownership scope and accepting that deletion behavior. Do not let
+external-dns and these scripts or Terraform own the same records.

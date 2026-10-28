@@ -38,7 +38,10 @@ jobs:
           shellcheck --severity=warning files/bastion-csk-installer-prereqs.sh.tftpl || true
           shellcheck --severity=warning \
             scripts/ccf-dns/create-hosted-zones.sh \
+            scripts/ccf-dns/sync-awc-core.sh \
+            scripts/ccf-dns/sync-awc-data-services.sh \
             scripts/ccf-dns/sync-public-records.sh \
             scripts/ccf-dns/sync-private-records.sh \
             scripts/ccf-dns/lib/caddy-reload.sh \
-            tests/ccf-dns-caddy-reload.sh
+            tests/ccf-dns-caddy-reload.sh \
+            tests/ccf-dns-awc.sh

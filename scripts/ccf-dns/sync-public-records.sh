@@ -16,6 +16,7 @@ CADDY_FILE_NAME="ccf.caddyfile"
 CADDY_MAIN_CONFIG="${CCF_CADDY_MAIN_CONFIG:-/etc/caddy/Caddyfile}"
 CADDY_SERVICE="${CCF_CADDY_SERVICE:-caddy}"
 TLS_INSECURE_SKIP_VERIFY=false
+DEFER_RELOAD=false
 RECORD_LABELS=()
 RECORD_FQDNS=()
 DEFAULT_RECORD_LABELS=(app api hub grafana prometheus eks-proxy tekton agent storybook)
@@ -49,6 +50,9 @@ Options:
   --tls-insecure-skip-verify
                             Disable upstream TLS verification. This is insecure
                             and is never enabled unless explicitly requested.
+  --defer-reload            Write a live snippet without validating/reloading;
+                            intended for a wrapper that reloads once after
+                            generating multiple snippets
   --profile PROFILE         AWS CLI named profile; normal AWS resolution is default
   --yes                     Authorize Route53 record writes
   --dry-run                 Query and preview without writes or Caddy reload
@@ -124,7 +128,9 @@ record_fqdns() {
   for label in "${RECORD_LABELS[@]}"; do
     printf '%s.%s.%s\n' "$label" "$PREFIX" "$BASE_DOMAIN"
   done
-  printf '%s\n' "${RECORD_FQDNS[@]}"
+  if [[ "${#RECORD_FQDNS[@]}" -gt 0 ]]; then
+    printf '%s\n' "${RECORD_FQDNS[@]}"
+  fi
 }
 
 sync_route53() {
@@ -208,7 +214,7 @@ generate_caddyfile() {
   trap - RETURN
   log "Wrote ${file}."
 
-  if [[ "${CADDY_OUT_DIR%/}" == "${CCF_CADDY_LIVE_DIR:-/etc/caddy/Caddyfile.d}" ]]; then
+  if [[ "${CADDY_OUT_DIR%/}" == "${CCF_CADDY_LIVE_DIR:-/etc/caddy/Caddyfile.d}" ]] && ! "$DEFER_RELOAD"; then
     # shellcheck source=lib/caddy-reload.sh
     source "${SCRIPT_DIR}/lib/caddy-reload.sh"
     reload_caddy "$CADDY_MAIN_CONFIG" "$CADDY_SERVICE"
@@ -238,6 +244,7 @@ main() {
       --caddy-main-config) require_value "$@"; CADDY_MAIN_CONFIG="$2"; shift 2 ;;
       --caddy-service) require_value "$@"; CADDY_SERVICE="$2"; shift 2 ;;
       --tls-insecure-skip-verify) TLS_INSECURE_SKIP_VERIFY=true; shift ;;
+      --defer-reload) DEFER_RELOAD=true; shift ;;
       --profile) require_value "$@"; AWS_PROFILE="$2"; shift 2 ;;
       --yes) CONFIRM=true; shift ;;
       --dry-run) DRY_RUN=true; shift ;;

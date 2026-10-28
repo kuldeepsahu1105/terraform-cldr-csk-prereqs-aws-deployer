@@ -123,8 +123,11 @@ terraform-cldr-csk-prereqs-deployer/
 └── scripts/                         # Optional manual DNS/Route53 helpers (not run by Terraform)
     ├── ccf-dns/
     │   ├── create-hosted-zones.sh
+    │   ├── sync-awc-core.sh
+    │   ├── sync-awc-data-services.sh
     │   ├── sync-public-records.sh
     │   ├── sync-private-records.sh
+    │   ├── external-dns-values.example.yaml
     │   └── lib/caddy-reload.sh
 ```
 
@@ -1248,7 +1251,9 @@ The supported CCF toolkit is documented in
 [`scripts/ccf-dns/README.md`](../scripts/ccf-dns/README.md). It accepts
 validated flags rather than source edits, uses standard AWS CLI profile/SSO/role
 resolution, reuses unique exact-match hosted zones, requires `--yes` for writes,
-and supports `--dry-run`. Start with each script's `--help`.
+and supports `--dry-run`. It includes first-class AWC core and AWC Data Services
+(DS, not DNSSEC) workflows plus repeated private `--fqdn` aliases. Start with
+each script's `--help`.
 
 Use Bash 4.4+, AWS CLI v2, and `jq`. Dry runs still query AWS, so verify
 `aws sts get-caller-identity`, the resolved public/private zone type, account,
@@ -1260,8 +1265,9 @@ Upstream TLS verification remains enabled by default. The legacy source
 behavior is available only through the explicitly warned
 `--tls-insecure-skip-verify` flag.
 
-The older top-level DNS scripts remain for compatibility and contain
-environment-specific values. Do not use them for new CCF workflows.
+The organized toolkit replaces the former hard-coded top-level CCF/AWC DNS
+scripts. All environment-specific domains, addresses, zone IDs, and upstream
+targets are supplied at runtime.
 
 ---
 

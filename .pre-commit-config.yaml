@@ -14,4 +14,4 @@ repos:
     rev: v0.10.0.1
     hooks:
       - id: shellcheck
-        files: ^(files/bastion-csk-installer-prereqs\.sh\.tftpl|scripts/ccf-dns/.*\.sh|tests/ccf-dns-caddy-reload\.sh)$
+        files: ^(files/bastion-csk-installer-prereqs\.sh\.tftpl|scripts/ccf-dns/.*\.sh|tests/ccf-dns-.*\.sh)$

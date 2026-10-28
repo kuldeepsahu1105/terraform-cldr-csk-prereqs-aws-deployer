@@ -920,6 +920,8 @@ records.
 | `ccf-dns/create-hosted-zones.sh` | Safely create/reuse zones and parent NS delegation |
 | `ccf-dns/sync-public-records.sh` | Public A records + validated bastion Caddy reload |
 | `ccf-dns/sync-private-records.sh` | Private CCF ALIAS records to the internal NLB |
+| `ccf-dns/sync-awc-core.sh` | AWC console/knox/registry public DNS and Caddy workflow |
+| `ccf-dns/sync-awc-data-services.sh` | AWC Data Services 10-group/29-host workflow |
 
 Prefer Terraform variables (`create_public_hosted_zone`, etc.) for new deployments.
 

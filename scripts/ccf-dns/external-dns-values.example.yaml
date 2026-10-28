@@ -1,0 +1,30 @@
+# Sanitized AWC chart values example. Supply environment-specific values through
+# your deployment system; never commit AWS access keys.
+dns:
+  baseDomain: example.com
+  clusterDomain: awc.example.com
+
+externalDns:
+  enabled: true
+  chartValues:
+    provider:
+      name: aws
+    env:
+      - name: AWS_DEFAULT_REGION
+        value: us-east-1
+      # Prefer IRSA/workload identity. If a pre-existing Kubernetes Secret is
+      # unavoidable, parameterize its name and manage it outside this file.
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: external-dns-aws
+            key: aws-access-key-id
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: external-dns-aws
+            key: aws-secret-access-key
+    interval: 30s
+    # WARNING: sync deletes records owned by this external-dns instance when
+    # their source objects disappear. Use upsert-only unless deletion is intended.
+    policy: upsert-only
