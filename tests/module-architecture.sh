@@ -27,6 +27,22 @@ grep -q 'root_path[[:space:]]*=[[:space:]]*path.root' main.tf
 grep -q 'module.network.aws_vpc.csk' moved.tf
 grep -q 'module.identity.local_file.credentials_csv' moved.tf
 grep -q 'module.bastion.local_sensitive_file.bastion_pem_file' moved.tf
+grep -q 'bastion_user_data_base64[[:space:]]*=[[:space:]]*base64gzip' modules/bastion/main.tf
+grep -q 'length(local.bastion_user_data_base64)[[:space:]]*<=[[:space:]]*21848' modules/bastion/main.tf
+
+for toolkit_file in \
+  create-hosted-zones.sh \
+  external-dns-values.example.yaml \
+  sync-awc-core.sh \
+  sync-awc-data-services.sh \
+  sync-private-records.sh \
+  sync-public-records.sh \
+  lib/caddy-reload.sh; do
+  grep -q "\"${toolkit_file}\"" modules/bastion/main.tf || {
+    printf 'bastion toolkit payload missing scripts/ccf-dns/%s\n' "$toolkit_file" >&2
+    exit 1
+  }
+done
 
 read -r bucket_action_total bucket_action_in_bucket object_action_total object_action_in_object \
   bucket_resource_in_bucket object_resource_in_bucket bucket_resource_in_object object_resource_in_object < <(

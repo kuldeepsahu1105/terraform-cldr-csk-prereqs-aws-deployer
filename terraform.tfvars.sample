@@ -107,6 +107,11 @@ bastion_ssm_only   = false
 # bastion_require_imdsv2 = false
 # bastion_imds_hop_limit = 1
 
+### The CCF/AWC Route 53 and Caddy toolkit is installed by default at ~/ccf-dns.
+### auto follows the current bastion admin account (ubuntu). Set root or ec2-user for a custom AMI.
+# bastion_install_ccf_dns_scripts = true
+# bastion_ccf_dns_install_user    = "auto"
+
 ## Local output and cost reporting
 ### Keep these enabled to write local prerequisite and cost files after apply; set either to false to omit that file.
 

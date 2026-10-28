@@ -258,6 +258,23 @@ variable "bastion_imds_hop_limit" {
   }
 }
 
+variable "bastion_install_ccf_dns_scripts" {
+  type        = bool
+  description = "When true (default), include the scripts/ccf-dns toolkit in bastion user data and install it under the selected user's home directory. Has no effect when create_bastion is false."
+  default     = true
+}
+
+variable "bastion_ccf_dns_install_user" {
+  type        = string
+  description = "Account whose home receives the CCF DNS toolkit: auto follows the module's current Ubuntu SSH/admin user; root, ec2-user, and ubuntu are supported explicit destinations."
+  default     = "auto"
+
+  validation {
+    condition     = contains(["auto", "root", "ec2-user", "ubuntu"], var.bastion_ccf_dns_install_user)
+    error_message = "bastion_ccf_dns_install_user must be one of: auto, root, ec2-user, ubuntu."
+  }
+}
+
 variable "write_csk_prereqs_json" {
   type        = bool
   description = "When true (default), write local <prefix>-csk-prereqs.json output for downstream CSK/CCF installers; false omits the file."

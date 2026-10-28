@@ -39,3 +39,7 @@ output "ssm_connect_command" {
 output "allowed_cidrs" {
   value = local.bastion_use_ssh ? local.bastion_allowed_cidrs : []
 }
+
+output "ccf_dns_install_path" {
+  value = var.create_bastion && var.install_ccf_dns_scripts ? local.ccf_dns_install_dir : ""
+}

@@ -833,6 +833,8 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 | `bastion_operator_public_ip` | `""` | Manual IP when lookup blocked |
 | `bastion_require_imdsv2` | `false` | Require IMDSv2 |
 | `bastion_imds_hop_limit` | `1` | Metadata hop limit |
+| `bastion_install_ccf_dns_scripts` | `true` | Install the CCF DNS toolkit on a created bastion |
+| `bastion_ccf_dns_install_user` | `auto` | Toolkit owner/home: `auto`, `root`, `ec2-user`, or `ubuntu` |
 
 ### S3, IAM, EFS, Route 53, exports
 
@@ -914,6 +916,14 @@ Manual DNS/Route 53 helpers — **not** invoked by Terraform. The self-contained
 explicit write confirmation, standard AWS credential resolution, and guarded
 Caddy reloads. Do not use scripts and Terraform to manage the same zones or
 records.
+
+When a bastion is created, Terraform includes this toolkit in its compressed
+cloud-init payload by default and installs it at `~/ccf-dns` for the selected
+account. Set `bastion_install_ccf_dns_scripts = false` to omit it, or set
+`bastion_ccf_dns_install_user` to `root`, `ec2-user`, or `ubuntu` for a custom
+AMI. The installer skips delivery without failing cloud-init if that account
+does not exist. Existing instances do not rerun user data after script changes;
+replace the bastion instance or manually sync `scripts/ccf-dns`.
 
 | Script | Purpose |
 |---|---|
