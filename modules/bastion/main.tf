@@ -40,6 +40,52 @@ locals {
     kind_version         = "0.26.0"
     yq_version           = "4.44.3"
   }
+  ccf_dns_install_user = var.ccf_dns_install_user == "auto" ? "ubuntu" : var.ccf_dns_install_user
+  ccf_dns_home_dir = {
+    root     = "/root"
+    ec2-user = "/home/ec2-user"
+    ubuntu   = "/home/ubuntu"
+  }[local.ccf_dns_install_user]
+  ccf_dns_install_dir = "${local.ccf_dns_home_dir}/ccf-dns"
+  ccf_dns_files = [
+    "create-hosted-zones.sh",
+    "external-dns-values.example.yaml",
+    "sync-awc-core.sh",
+    "sync-awc-data-services.sh",
+    "sync-private-records.sh",
+    "sync-public-records.sh",
+    "lib/caddy-reload.sh",
+  ]
+  ccf_dns_file_install_commands = join("\n", [
+    for relative_path in local.ccf_dns_files : format(
+      "install -d -m 0755 %q\ncat > %q <<'CCF_DNS_FILE_EOF'\n%s\nCCF_DNS_FILE_EOF\nchmod %s %q",
+      dirname("${local.ccf_dns_install_dir}/${relative_path}"),
+      "${local.ccf_dns_install_dir}/${relative_path}",
+      file("${var.root_path}/scripts/ccf-dns/${relative_path}"),
+      endswith(relative_path, ".sh") ? "0755" : "0644",
+      "${local.ccf_dns_install_dir}/${relative_path}",
+    )
+  ])
+  ccf_dns_install_script = var.install_ccf_dns_scripts ? (<<-EOT
+    log "=== Install CCF DNS toolkit ==="
+    CCF_DNS_INSTALL_USER="${local.ccf_dns_install_user}"
+    CCF_DNS_INSTALL_DIR="${local.ccf_dns_install_dir}"
+    if id "$${CCF_DNS_INSTALL_USER}" >/dev/null 2>&1; then
+      ${local.ccf_dns_file_install_commands}
+      chown -R "$${CCF_DNS_INSTALL_USER}:$(id -gn "$${CCF_DNS_INSTALL_USER}")" "$${CCF_DNS_INSTALL_DIR}"
+      log "CCF DNS toolkit installed at $${CCF_DNS_INSTALL_DIR}"
+    else
+      log "CCF DNS toolkit skipped: account $${CCF_DNS_INSTALL_USER} does not exist on this AMI"
+    fi
+  EOT
+  ) : ""
+  bastion_user_data = templatefile(
+    "${var.root_path}/files/bastion-csk-installer-prereqs.sh.tftpl",
+    merge(local.bastion_tool_versions, {
+      ccf_dns_install_script = local.ccf_dns_install_script
+    })
+  )
+  bastion_user_data_base64 = base64gzip(local.bastion_user_data)
 }
 
 data "external" "bastion_operator_ip" {
@@ -192,7 +238,7 @@ resource "aws_instance" "bastion" {
 
   ami                         = data.aws_ami.bastion[0].id
   instance_type               = var.bastion_instance_type
-  user_data                   = templatefile("${var.root_path}/files/bastion-csk-installer-prereqs.sh.tftpl", local.bastion_tool_versions)
+  user_data_base64            = local.bastion_user_data_base64
   iam_instance_profile        = local.bastion_use_ssm ? aws_iam_instance_profile.bastion_ssm[0].name : null
   key_name                    = local.bastion_use_ssh ? aws_key_pair.bastion[0].key_name : null
   subnet_id                   = var.public_subnet_id
@@ -224,6 +270,13 @@ resource "aws_instance" "bastion" {
     Name = local.bastion_name
     Role = "bastion"
   })
+
+  lifecycle {
+    precondition {
+      condition     = length(local.bastion_user_data_base64) <= 21848
+      error_message = "Compressed bastion user data exceeds the EC2 16 KiB limit; reduce the bootstrap or CCF DNS toolkit payload."
+    }
+  }
 }
 
 resource "null_resource" "bastion_ready" {

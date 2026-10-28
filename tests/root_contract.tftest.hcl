@@ -48,6 +48,11 @@ run "root_defaults_and_optional_outputs" {
     condition     = output.csk_prereqs_json_file == "" && output.cost_report_file == ""
     error_message = "Disabled generated artifacts must retain empty-string path outputs."
   }
+
+  assert {
+    condition     = output.bastion_ccf_dns_install_path == ""
+    error_message = "Toolkit installation must remain inert when no bastion is created."
+  }
 }
 
 run "all_component_modules_plan_together" {
@@ -73,6 +78,11 @@ run "all_component_modules_plan_together" {
     values = {
       names = ["us-east-1a"]
     }
+  }
+
+  assert {
+    condition     = output.bastion_ccf_dns_install_path == "/home/ubuntu/ccf-dns"
+    error_message = "The enabled bastion must install the CCF DNS toolkit under the default admin user's home."
   }
 
   override_data {
@@ -108,5 +118,107 @@ run "all_component_modules_plan_together" {
     values = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
+  }
+}
+
+run "bastion_toolkit_explicit_root_destination" {
+  command = plan
+
+  variables {
+    prefix                       = "test"
+    aws_region                   = "us-east-1"
+    create_public_subnet         = true
+    create_bastion               = true
+    bastion_ccf_dns_install_user = "root"
+    write_csk_prereqs_json       = false
+    write_cost_report            = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  assert {
+    condition     = output.bastion_ccf_dns_install_path == "/root/ccf-dns"
+    error_message = "Explicit root installation must use /root/ccf-dns."
+  }
+}
+
+run "ssm_only_bastion_toolkit_ec2_user_destination" {
+  command = plan
+
+  variables {
+    prefix                       = "test"
+    aws_region                   = "us-east-1"
+    create_public_subnet         = true
+    create_bastion               = true
+    bastion_ssm_only             = true
+    bastion_ccf_dns_install_user = "ec2-user"
+    write_csk_prereqs_json       = false
+    write_cost_report            = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  assert {
+    condition     = output.bastion_ccf_dns_install_path == "/home/ec2-user/ccf-dns"
+    error_message = "SSM-only bastions must support the explicit ec2-user toolkit destination without SSH."
+  }
+}
+
+run "rejects_invalid_bastion_toolkit_user" {
+  command = plan
+
+  variables {
+    prefix                       = "test"
+    aws_region                   = "us-east-1"
+    bastion_ccf_dns_install_user = "admin"
+    write_csk_prereqs_json       = false
+    write_cost_report            = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  expect_failures = [
+    var.bastion_ccf_dns_install_user,
+  ]
+}
+
+run "bastion_toolkit_can_be_disabled" {
+  command = plan
+
+  variables {
+    prefix                          = "test"
+    aws_region                      = "us-east-1"
+    create_public_subnet            = true
+    create_bastion                  = true
+    bastion_install_ccf_dns_scripts = false
+    write_csk_prereqs_json          = false
+    write_cost_report               = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  assert {
+    condition     = output.bastion_ccf_dns_install_path == ""
+    error_message = "Disabling toolkit installation must preserve the bastion while returning an empty install path."
   }
 }

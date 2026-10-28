@@ -92,6 +92,8 @@ module "bastion" {
   bastion_ssm_only                = var.bastion_ssm_only
   bastion_require_imdsv2          = var.bastion_require_imdsv2
   bastion_imds_hop_limit          = var.bastion_imds_hop_limit
+  install_ccf_dns_scripts         = var.bastion_install_ccf_dns_scripts
+  ccf_dns_install_user            = var.bastion_ccf_dns_install_user
 }
 
 module "identity" {

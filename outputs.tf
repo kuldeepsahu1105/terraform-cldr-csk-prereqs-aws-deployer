@@ -134,6 +134,11 @@ output "bastion_allowed_cidrs" {
   description = "Effective CIDRs allowed for bastion SSH and HTTPS (includes auto-detected operator IP when enabled)"
 }
 
+output "bastion_ccf_dns_install_path" {
+  value       = module.bastion.ccf_dns_install_path
+  description = "Configured CCF DNS toolkit directory on the bastion; empty when the bastion or installation is disabled"
+}
+
 ########################################
 # EFS
 ########################################

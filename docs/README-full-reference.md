@@ -632,6 +632,8 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `bastion_ssm_only` | `bool` | `false` | SSM-only access; **requires `bastion_enable_ssm = true`**. Skips SSH key and ingress rules |
 | `bastion_require_imdsv2` | `bool` | `false` | Require IMDSv2 on the bastion instance metadata service |
 | `bastion_imds_hop_limit` | `number` | `1` | Metadata hop limit when IMDSv2 is enabled; use `2` if containers need instance-role credentials |
+| `bastion_install_ccf_dns_scripts` | `bool` | `true` | Include the CCF DNS runtime toolkit in bastion user data |
+| `bastion_ccf_dns_install_user` | `string` | `auto` | Toolkit destination account: `auto`, `root`, `ec2-user`, or `ubuntu` |
 
 ### Local export files
 
@@ -810,6 +812,32 @@ terraform output -raw cost_report_file
 
 When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh.tftpl` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
 
+By default, the same gzip-compressed user-data payload installs the complete
+`scripts/ccf-dns` runtime toolkit at `/home/ubuntu/ccf-dns`, including its
+executable scripts, `lib/caddy-reload.sh`, and ExternalDNS example. The full
+README remains in the source repository rather than consuming the constrained
+EC2 user-data payload. This uses cloud-init rather than SSH provisioners, so it
+also works with SSM-only access and does not require public SSH. Configure it
+with:
+
+```hcl
+bastion_install_ccf_dns_scripts = true
+bastion_ccf_dns_install_user    = "auto" # auto, root, ec2-user, or ubuntu
+```
+
+`auto` follows the module's current `ubuntu` SSH/admin account. Explicit
+accounts install to `/root/ccf-dns`, `/home/ec2-user/ccf-dns`, or
+`/home/ubuntu/ccf-dns`. If the selected account is absent on a custom AMI,
+delivery is logged and skipped without failing the bootstrap. The
+`bastion_ccf_dns_install_path` output reports the configured destination and is
+empty when no bastion is created or installation is disabled.
+
+Changes to toolkit content update the EC2 user-data hash. Cloud-init only runs
+user data on first boot, so an existing bastion must either be replaced with
+`terraform apply -replace=module.bastion.aws_instance.bastion[0]` or have
+`scripts/ccf-dns` synced manually. A normal apply may update stored user data,
+but it does not reinstall the toolkit on an already-bootstrapped instance.
+
 ### Pre-installed tooling
 
 | Tool | Version / source |
@@ -914,6 +942,8 @@ EC2 exposes instance metadata at `169.254.169.254` (IAM role credentials, user-d
 |---|---|---|
 | `bastion_require_imdsv2` | `false` | When `true`, sets `http_tokens = required` so only IMDSv2 is accepted |
 | `bastion_imds_hop_limit` | `1` | Limits how many network hops may reach metadata; see below |
+| `bastion_install_ccf_dns_scripts` | `true` | Package and install the CCF DNS toolkit when a bastion is created |
+| `bastion_ccf_dns_install_user` | `auto` | Toolkit destination account: `auto`, `root`, `ec2-user`, or `ubuntu` |
 
 #### Impact on usage
 

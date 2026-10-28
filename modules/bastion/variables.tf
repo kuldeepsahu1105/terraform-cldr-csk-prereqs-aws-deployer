@@ -20,3 +20,12 @@ variable "bastion_enable_ssm" { type = bool }
 variable "bastion_ssm_only" { type = bool }
 variable "bastion_require_imdsv2" { type = bool }
 variable "bastion_imds_hop_limit" { type = number }
+variable "install_ccf_dns_scripts" { type = bool }
+variable "ccf_dns_install_user" {
+  type = string
+
+  validation {
+    condition     = contains(["auto", "root", "ec2-user", "ubuntu"], var.ccf_dns_install_user)
+    error_message = "ccf_dns_install_user must be one of: auto, root, ec2-user, ubuntu."
+  }
+}
