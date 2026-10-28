@@ -64,6 +64,7 @@ test:
 	@bash "$(TF_ROOT)/tests/module-architecture.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-caddy-reload.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-awc.sh"
+	@bash "$(TF_ROOT)/tests/ccf-dns-help.sh"
 	@$(TF) -chdir="$(TF_ROOT)" test
 
 workspace:

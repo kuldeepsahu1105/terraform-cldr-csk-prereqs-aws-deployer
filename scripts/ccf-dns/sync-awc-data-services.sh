@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Manages the established AWC Data Services inventory: ten service groups and
+# 29 public hostnames, with one Caddy upstream target per service.
+#
+# Modes:
+#   route53  Preview or sync all 29 public A records to the bastion.
+#   caddy    Generate ten per-service snippets, then validate/reload Caddy once.
+#   all      Run Route53 synchronization followed by Caddy generation.
+#
+# `DS` means Data Services, not DNSSEC. Start with --dry-run; add --yes only for
+# reviewed Route53 writes. Every caddy/all run requires all ten SERVICE=HOSTNAME
+# target mappings.
 set -euo pipefail
 
 MODE=""
@@ -27,30 +38,77 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
+Synchronizes the legacy AWC Data Services inventory to Route53 and/or Caddy.
+
 Usage:
   sync-awc-data-services.sh <route53|caddy|all> --base-domain DOMAIN
     --prefix LABEL --target SERVICE=HOSTNAME [--target ...] [options]
 
 AWC DS means AWC Data Services, not DNSSEC delegation signer records.
-The supported services are: cai, cde, cdf, cdv, cdx, cle, cos, csa, csm, cwo.
-Each service requires one --target mapping in caddy/all mode.
+Exactly 10 services and 29 hostnames are managed: cai (3), cde (3), cdf (4),
+cdv (2), cdx (2), cle (3), cos (2), csa (2), csm (6), and cwo (2).
+Each caddy/all target must use SERVICE=HOSTNAME, such as
+--target cai=cai.internal.example.com, once for every supported service.
 
 Required by mode:
-  --bastion-ip IPv4         route53/all public A-record target
-  --target SERVICE=HOSTNAME caddy/all upstream ELB/NLB; repeat for all services
+  route53: --bastion-ip IPv4
+  caddy:   all 10 --target SERVICE=HOSTNAME mappings
+  all:     --bastion-ip IPv4 plus all 10 target mappings
 
 Options:
   --hosted-zone-id ID       Select the public zone if duplicates exist
   --ttl SECONDS             Public A-record TTL (default: 300)
-  --out-dir DIR             Caddy snippet directory
+  --out-dir DIR             Caddy snippet directory (default:
+                            CCF_CADDY_LIVE_DIR or /etc/caddy/Caddyfile.d)
   --caddy-main-config FILE  Main config validated before live reload
   --caddy-service NAME      systemd service to reload (default: caddy)
   --tls-insecure-skip-verify
                             Explicitly disable upstream TLS verification
-  --profile PROFILE         AWS CLI named profile
+  --profile PROFILE         AWS CLI named profile; normal resolution is default
   --yes                     Authorize Route53 writes
   --dry-run                 Preview without writes or Caddy reload
   -h, --help                Show this help
+
+Examples:
+  # Preview all 29 public Data Services A records; no service targets needed.
+  sync-awc-data-services.sh route53 \
+    --base-domain example.com \
+    --prefix demo \
+    --bastion-ip 192.0.2.10 \
+    --dry-run
+
+  # Apply all Route53 writes and update/reload the live Caddy configuration.
+  sudo -E sync-awc-data-services.sh all \
+    --base-domain example.com \
+    --prefix demo \
+    --bastion-ip 192.0.2.10 \
+    --target cai=cai.internal.example.com \
+    --target cde=cde.internal.example.com \
+    --target cdf=cdf.internal.example.com \
+    --target cdv=cdv.internal.example.com \
+    --target cdx=cdx.internal.example.com \
+    --target cle=cle.internal.example.com \
+    --target cos=cos.internal.example.com \
+    --target csa=csa.internal.example.com \
+    --target csm=csm.internal.example.com \
+    --target cwo=cwo.internal.example.com \
+    --yes
+
+Safety:
+  Dry-run performs AWS reads but makes no Route53 changes, file writes, or
+  reloads. Route53 writes require --yes. A custom --out-dir only generates ten
+  snippets. Live generation validates the imported Caddy configuration once,
+  then runs one systemctl reload so every generated route takes effect together.
+  AWS credentials use normal CLI environment, config, SSO, role, or web-identity
+  resolution. TLS verification is enabled by default;
+  --tls-insecure-skip-verify permits man-in-the-middle attacks.
+
+Where to run:
+  route53 mode may run from any trusted AWS-authenticated host. Custom
+  --out-dir generation may run anywhere. Live caddy/all must run on the
+  bastion or other host that runs Caddy, imports the live snippet directory,
+  and can validate and reload the systemd service.
+  Custom-output files require a later deploy, validation, and reload.
 EOF
 }
 
@@ -67,6 +125,8 @@ is_service() {
 }
 
 build_records() {
+  # Preserve the product-defined 10-service/29-host inventory. Environment
+  # identity and upstream targets remain runtime inputs rather than source data.
   RECORDS[cai]="console-${PREFIX}-cai.apps.${PREFIX}-cai-cluster.${BASE_DOMAIN}
 knox.${PREFIX}-cai-cluster.${BASE_DOMAIN}
 vault-${PREFIX}-cai.apps.${PREFIX}-cai-cluster.${BASE_DOMAIN}"

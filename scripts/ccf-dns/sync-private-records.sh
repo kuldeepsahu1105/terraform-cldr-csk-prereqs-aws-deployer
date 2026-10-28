@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Manages private Route53 A ALIAS records for CCF or nested AWC FQDNs, targeting
+# an internal NLB and its canonical hosted-zone ID.
+#
+# This script performs Route53 synchronization only (there is no Caddy mode).
+# Run with --dry-run first; add --yes only after reviewing the resolved private
+# zone, NLB target, and CREATE/UPSERT/SKIP decisions.
 set -euo pipefail
 
 BASE_DOMAIN=""
@@ -19,6 +25,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
+Creates or updates private Route53 A ALIAS records for CCF service names,
+pointing them at an internal Network Load Balancer.
+
 Usage:
   sync-private-records.sh --base-domain DOMAIN --prefix LABEL --region REGION
     --nlb-dns HOSTNAME [options]
@@ -40,6 +49,37 @@ Options:
   --yes                      Authorize Route53 record writes
   --dry-run                  Query and preview without writes
   -h, --help                 Show this help
+
+Examples:
+  # Preview the default CCF private aliases.
+  sync-private-records.sh \
+    --base-domain example.com \
+    --prefix ccf \
+    --region us-east-1 \
+    --nlb-dns internal.example.com \
+    --dry-run
+
+  # Apply nested AWC aliases after reviewing a dry-run.
+  sync-private-records.sh \
+    --base-domain example.com \
+    --region us-east-1 \
+    --nlb-dns internal.example.com \
+    --fqdn console.awc.example.com \
+    --fqdn knox.awc.example.com \
+    --private-zone-id Z0123456789EXAMPLE \
+    --yes
+
+Safety:
+  Dry-run still performs Route53 and ELBv2 read calls. Writes require --yes.
+  Use --nlb-hosted-zone-id to avoid discovery when the canonical zone is known.
+  AWS credentials use normal CLI environment, config, SSO, role, or web-
+  identity resolution; --profile selects a named profile. Do not manage the
+  same records with Terraform.
+
+Where to run:
+  Any trusted AWS-authenticated workstation, CI runner, or administration host
+  that can call Route53 and ELBv2. It does not need private network reachability
+  to the NLB and does not need to run on the bastion or Caddy host.
 EOF
 }
 

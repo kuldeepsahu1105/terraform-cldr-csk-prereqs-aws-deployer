@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# Manages public CCF/AWC A records that point to a bastion and generates Caddy
+# reverse-proxy snippets targeting an internal NLB/ELB.
+#
+# Modes:
+#   route53  Preview or sync Route53 A records only.
+#   caddy    Generate the Caddy snippet only; live output validates/reloads.
+#   all      Run Route53 synchronization followed by Caddy generation.
+#
+# Start with `all ... --dry-run`; add --yes only for a reviewed Route53 write.
+# TLS verification stays enabled unless --tls-insecure-skip-verify is explicit.
 set -euo pipefail
 
 MODE=""
@@ -28,6 +38,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
+Synchronizes public service A records to a bastion and/or generates Caddy
+reverse-proxy routes from those names to an internal ELB/NLB.
+
 Usage:
   sync-public-records.sh <route53|caddy|all> --base-domain DOMAIN
     --prefix LABEL [mode-specific options]
@@ -35,8 +48,11 @@ Usage:
 Required:
   --base-domain DOMAIN      Public zone containing the CCF records
   --prefix LABEL            CCF cluster DNS label unless --fqdn is supplied
-  --bastion-ip IPv4         Required for route53/all
-  --nlb-dns HOSTNAME        Required for caddy/all
+
+Required by mode:
+  route53: --bastion-ip IPv4
+  caddy:   --nlb-dns HOSTNAME
+  all:     --bastion-ip IPv4 --nlb-dns HOSTNAME
 
 Options:
   --hosted-zone-id ID       Select the public zone if duplicates exist
@@ -59,7 +75,41 @@ Options:
   -h, --help                Show this help
 
 Writing to CCF_CADDY_LIVE_DIR (default /etc/caddy/Caddyfile.d) validates the
-main Caddyfile and reloads Caddy. Other output directories only generate files.
+main Caddyfile and runs systemctl reload once so changes take effect. Other
+output directories only generate files and require later deployment/reload.
+
+Examples:
+  # Preview public CCF records and Caddy without writes or reload.
+  sync-public-records.sh all \
+    --base-domain example.com \
+    --prefix ccf \
+    --bastion-ip 192.0.2.10 \
+    --nlb-dns internal.example.com \
+    --dry-run
+
+  # Apply Route53 records after reviewing the dry-run.
+  sync-public-records.sh route53 \
+    --base-domain example.com \
+    --prefix ccf \
+    --bastion-ip 192.0.2.10 \
+    --hosted-zone-id Z0123456789EXAMPLE \
+    --yes
+
+Safety:
+  Dry-run performs AWS reads but makes no Route53 changes, file writes, or
+  reloads. Route53 writes require --yes. AWS credentials use normal CLI
+  environment, config, SSO, role, or web-identity resolution; --profile selects
+  a named profile. TLS verification is enabled by default;
+  --tls-insecure-skip-verify permits man-in-the-middle attacks and is only a
+  temporary exception. Do not manage the same records with Terraform.
+
+Where to run:
+  route53 mode may run from any trusted AWS-authenticated workstation or
+  runner. caddy/all with a custom --out-dir may generate files anywhere.
+  Live output and reload must run on the bastion or other host that runs Caddy,
+  imports CCF_CADDY_LIVE_DIR, and permits writing, validation, and systemctl.
+  Dry-run and custom-output files do not become active until an operator deploys
+  them to the imported live directory and validates/reloads Caddy.
 EOF
 }
 

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Creates or reuses matching public and private Route53 hosted zones, associates
+# the private zone with a VPC, and UPSERTs NS delegation in the public parent.
+#
+# Run with --dry-run first to discover zones and preview changes. Add --yes only
+# for the reviewed creation/delegation run. This script has no route53/caddy/all
+# mode because every operation is a hosted-zone lifecycle operation.
 set -euo pipefail
 
 DRY_RUN=false
@@ -18,6 +24,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
+Creates or reuses exact-match public and private Route53 zones, associates the
+private zone with a VPC, and UPSERTs delegation in an existing public parent.
+
 Usage:
   create-hosted-zones.sh --zone-name DOMAIN --vpc-id VPC_ID
     --vpc-region REGION [options]
@@ -43,6 +52,33 @@ Options:
 
 Without --yes, any required write fails explicitly. Existing exact-match zones
 are reused. If multiple matching zones exist, pass the corresponding zone ID.
+
+Examples:
+  # Read-only discovery and change preview.
+  create-hosted-zones.sh \
+    --zone-name ccf.example.com \
+    --vpc-id vpc-0123456789abcdef0 \
+    --vpc-region us-east-1 \
+    --dry-run
+
+  # Create missing zones and UPSERT parent NS delegation after review.
+  create-hosted-zones.sh \
+    --zone-name ccf.example.com \
+    --vpc-id vpc-0123456789abcdef0 \
+    --vpc-region us-east-1 \
+    --parent-zone-id Z0123456789EXAMPLE \
+    --yes
+
+Safety:
+  Dry-run still performs AWS read calls. Use normal AWS profile, SSO, web
+  identity, environment, or instance-role credentials; --profile selects a
+  named profile. Never place access keys in arguments. Do not use this script
+  for zones also managed by Terraform state.
+
+Where to run:
+  Any trusted workstation, CI runner, or administration host with AWS network
+  access, AWS CLI credentials, and permission to manage the intended zones.
+  It does not need to run on the bastion or Caddy host.
 EOF
 }
 

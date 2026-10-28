@@ -44,4 +44,5 @@ jobs:
             scripts/ccf-dns/sync-private-records.sh \
             scripts/ccf-dns/lib/caddy-reload.sh \
             tests/ccf-dns-caddy-reload.sh \
-            tests/ccf-dns-awc.sh
+            tests/ccf-dns-awc.sh \
+            tests/ccf-dns-help.sh

@@ -54,6 +54,27 @@ account/profile before allowing writes.
 Dry runs still query AWS but never submit Route53 changes, write Caddy files, or
 reload Caddy.
 
+## Where to run each step
+
+| Step | Where it can run |
+|---|---|
+| Hosted-zone discovery/creation and NS delegation | Any trusted workstation, CI runner, or administration host with AWS CLI credentials and Route53/VPC permissions |
+| Public/private Route53 preview and writes | Any trusted AWS-authenticated host; direct network reachability to the NLB is not required |
+| Caddy generation with a custom `--out-dir` | Any host with Bash; copy/review the generated snippets before deployment |
+| Live Caddy generation, validation, and reload | The bastion or other server that actually runs Caddy, imports `CCF_CADDY_LIVE_DIR`, and permits snippet writes plus `caddy validate` and `systemctl reload caddy` |
+
+For `all` mode, run on the Caddy host when using the live output directory.
+Alternatively, run `route53` from an administration host and run `caddy`
+separately on the bastion/Caddy host. AWS credentials are needed only for the
+Route53 portion.
+
+Live `caddy` and `all` runs validate the complete configuration and reload Caddy
+exactly once after all snippets are written, so the changes become active
+without stopping the service. Validation failure blocks the reload. Dry-run and
+custom `--out-dir` generation intentionally do not reload anything; those files
+must be reviewed, deployed to the imported live directory, and followed by a
+successful validation and reload on the Caddy host.
+
 ## Examples
 
 Preview zone creation:
