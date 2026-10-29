@@ -90,6 +90,16 @@ run "all_component_modules_plan_together" {
     error_message = "The enabled bastion must install the CCF DNS toolkit under the default admin user's home."
   }
 
+  assert {
+    condition     = var.bastion_use_eip
+    error_message = "Bastion Elastic IP association must be enabled by default."
+  }
+
+  assert {
+    condition     = local.cost_public_ipv4_count == 2 && strcontains(one([for item in local.cost_line_items : item.detail if item.component == "Public IPv4 addresses"]), "1 bastion EIP")
+    error_message = "The cost estimate must include the bastion EIP and NAT public IPv4."
+  }
+
   override_data {
     target = module.identity.data.aws_iam_policy_document.ccf_restricted_ec2
     values = {
@@ -123,6 +133,37 @@ run "all_component_modules_plan_together" {
     values = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
+  }
+}
+
+run "bastion_eip_can_be_disabled" {
+  command = plan
+
+  variables {
+    prefix                 = "test"
+    aws_region             = "us-east-1"
+    create_public_subnet   = true
+    create_bastion         = true
+    bastion_use_eip        = false
+    write_csk_prereqs_json = false
+    write_cost_report      = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  assert {
+    condition     = output.bastion_eip_allocation_id == ""
+    error_message = "Disabling bastion_use_eip must omit the Elastic IP and its association."
+  }
+
+  assert {
+    condition     = local.cost_public_ipv4_count == 2 && strcontains(one([for item in local.cost_line_items : item.detail if item.component == "Public IPv4 addresses"]), "1 bastion auto-assigned IP")
+    error_message = "The cost estimate must still include the bastion's auto-assigned public IPv4 when its EIP is disabled."
   }
 }
 

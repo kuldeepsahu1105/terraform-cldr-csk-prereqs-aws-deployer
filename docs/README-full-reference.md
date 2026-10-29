@@ -509,7 +509,7 @@ Review these exact names in `vi terraform.tfvars.coetest` (or `vi terraform.tfva
 | Connectivity | `create_public_subnet`, `create_bastion` | Public/NAT model: public tier on; bastion optional but requires public tier. VPN/DirectConnect model: both off, with routing/egress provided externally. Existing VPC with an IGW: public tier must be off with this module; it cannot reuse that IGW or place a bastion in pre-existing subnets. |
 | Subnet tags | `enable_private_subnet_internal_elb_tag`, `enable_public_subnet_elb_tag` | Private internal-ELB tag defaults true. Public ELB tag defaults false for cluster-manager; legacy/tp CSK may need true. E2E may supply the latter via generated auto-tfvars: change its source, not generated output. |
 | Optional naming | `vpc_name`, `private_subnet_name`, `public_subnet_name`, `private_route_table_name`, `public_route_table_name`, `nat_gateway_name`, `security_group_intra_name` | Leave empty for prefix-derived names, or review deliberate overrides. |
-| Bastion access | `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_private_key_file` | For SSM-only, require `create_bastion = true` and `bastion_enable_ssm = true`; no SSH key/SSH ingress is created. Otherwise `null` key path auto-generates a PEM in this module directory; a supplied path must point to your existing private key. |
+| Bastion access | `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_private_key_file`, `bastion_use_eip` | For SSM-only, require `create_bastion = true` and `bastion_enable_ssm = true`; no SSH key/SSH ingress is created. Otherwise `null` key path auto-generates a PEM in this module directory; a supplied path must point to your existing private key. The default EIP provides a stable public address; set `bastion_use_eip = false` to use the instance's auto-assigned address. |
 | Bastion exposure | `bastion_ssh_allowed_cidrs`, `bastion_include_current_ip`, `bastion_operator_public_ip` | For SSH mode replace **all** sample allowlist IPs with trusted CIDRs. Empty allowlist opens SSH/HTTPS to `0.0.0.0/0` even when auto-IP is true. Auto-IP only appends when allowlist is non-empty; explicit operator IPv4 bypasses lookup, but still requires `bastion_include_current_ip = true`. SSM-only does not create these SSH/HTTPS rules. |
 | Bastion sizing/image/metadata | `bastion_instance_type`, `bastion_image_name`, `bastion_image_owner`, `bastion_require_imdsv2`, `bastion_imds_hop_limit` | Optional when bastion enabled. Review image/instance compatibility (default Ubuntu 24.04 amd64), capacity/cost, and metadata policy; hop limit 1–64, usually 1 or 2 for containers needing role access. |
 | S3 | `create_s3_bucket`, `s3_bucket_name`, `s3_bucket_advanced_features` | When creating, non-empty suffix required; final name is lowercase `<prefix>-<s3_bucket_name>` and must be globally available. Advanced features require bucket creation and suffix. |
@@ -622,6 +622,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 |---|---|---|---|
 | `create_bastion` | `bool` | `false` | Launch bastion in first public subnet. **Requires `create_public_subnet = true`** |
 | `bastion_instance_type` | `string` | `t3.medium` | EC2 instance type |
+| `bastion_use_eip` | `bool` | `true` | Allocate and associate a dedicated Elastic IP; false uses the instance's automatically assigned public address |
 | `bastion_image_name` | `string` | Ubuntu 24.04 Noble AMI pattern | AMI name filter (wildcards supported) |
 | `bastion_image_owner` | `string` | `099720109477` | AMI owner account (Canonical) |
 | `bastion_ssh_private_key_file` | `string` | `null` | Path to existing private key; `null` auto-generates RSA 4096-bit key |
@@ -716,6 +717,7 @@ All outputs are always defined. When a feature is disabled, string outputs are `
 | `public_subnets` | `create_public_subnet = true` | List of `{ id, name }` for public subnets; empty when no public tier |
 | `bastion_ip` | `create_bastion = true` | Bastion public IP (or private IP if no public IP) |
 | `bastion_instance_id` | `create_bastion = true` | Bastion EC2 instance ID |
+| `bastion_eip_allocation_id` | `create_bastion = true` and `bastion_use_eip = true` | Bastion Elastic IP allocation ID; empty when disabled |
 | `bastion_keypair_name` | `create_bastion = true` and not `bastion_ssm_only` | EC2 key pair name |
 | `bastion_ssh_key_file` | `create_bastion = true`, not `bastion_ssm_only`, auto-generated key | Path to the SSH private key PEM file |
 | `bastion_ssh_login_command` | `create_bastion = true` and not `bastion_ssm_only` | Ready-to-run SSH command |
@@ -1196,7 +1198,7 @@ The report includes per-component and **total** estimates for:
 | **Per week** | Hourly × 168 |
 | **Per month** | Hourly × 730, or direct monthly fees (Route 53, EFS, S3, EBS) |
 
-**Components estimated** (when enabled): NAT Gateway (+ assumed data processing), in-use public IPv4 addresses for NAT EIPs and the bastion, bastion EC2 and root EBS, EFS Standard storage, S3 Standard storage, and Route 53 hosted zones at the first-25-zones tier. VPC, subnets, route tables, internet gateways, security groups, IAM resources, EFS mount targets, and ACM public certificates have no direct charge.
+**Components estimated** (when enabled): NAT Gateway (+ assumed data processing), in-use public IPv4 addresses for NAT EIPs and the bastion (whether its address is an EIP or auto-assigned), bastion EC2 and root EBS, EFS Standard storage, S3 Standard storage, and Route 53 hosted zones at the first-25-zones tier. VPC, subnets, route tables, internet gateways, security groups, IAM resources, EFS mount targets, and ACM public certificates have no direct charge.
 
 **Not included:** CSK/CCF worker nodes, load balancers, public Route 53 DNS queries, S3 requests, optional EFS throughput/data access, EC2 CPU credits, internet data transfer, CloudWatch, or resources created by downstream installers.
 

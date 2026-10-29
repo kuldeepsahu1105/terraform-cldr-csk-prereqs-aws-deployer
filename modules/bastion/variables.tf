@@ -7,6 +7,7 @@ variable "intra_cluster_security_group_id" { type = string }
 variable "root_path" { type = string }
 variable "create_bastion" { type = bool }
 variable "bastion_instance_type" { type = string }
+variable "bastion_use_eip" { type = bool }
 variable "bastion_image_name" { type = string }
 variable "bastion_image_owner" { type = string }
 variable "bastion_ssh_private_key_file" {

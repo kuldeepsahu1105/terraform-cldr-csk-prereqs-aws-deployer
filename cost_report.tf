@@ -110,10 +110,16 @@ locals {
     }] : [],
     local.cost_public_ipv4_count > 0 ? [{
       component = "Public IPv4 addresses"
-      detail    = format("%d in-use address(es) @ $%.4f/hr each (%d NAT EIP(s), %d bastion IP)", local.cost_public_ipv4_count, local.cost_pricing.public_ipv4_hourly_usd, local.cost_nat_count, var.create_bastion ? 1 : 0)
-      basis     = "hourly"
-      hourly    = local.cost_public_ipv4_count * local.cost_pricing.public_ipv4_hourly_usd
-      monthly   = 0
+      detail = format(
+        "%d in-use address(es) @ $%.4f/hr each (%d NAT EIP(s), %s)",
+        local.cost_public_ipv4_count,
+        local.cost_pricing.public_ipv4_hourly_usd,
+        local.cost_nat_count,
+        var.create_bastion ? (var.bastion_use_eip ? "1 bastion EIP" : "1 bastion auto-assigned IP") : "0 bastion IPs",
+      )
+      basis   = "hourly"
+      hourly  = local.cost_public_ipv4_count * local.cost_pricing.public_ipv4_hourly_usd
+      monthly = 0
     }] : [],
     var.create_bastion ? [{
       component = "Bastion EC2"

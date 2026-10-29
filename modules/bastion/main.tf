@@ -13,12 +13,16 @@
 # limitations under the License.
 
 locals {
-  bastion_name               = "${var.prefix}-csk-bastion"
-  bastion_sg_name            = "${var.prefix}-csk-bastion-sg"
-  bastion_keypair_name       = "${var.prefix}-csk-bastion-keypair"
-  bastion_create_keypair     = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
-  bastion_use_ssh            = var.create_bastion && !var.bastion_ssm_only
-  bastion_use_ssm            = var.create_bastion && var.bastion_enable_ssm
+  bastion_name           = "${var.prefix}-csk-bastion"
+  bastion_sg_name        = "${var.prefix}-csk-bastion-sg"
+  bastion_keypair_name   = "${var.prefix}-csk-bastion-keypair"
+  bastion_use_eip        = var.create_bastion && var.bastion_use_eip
+  bastion_create_keypair = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null
+  bastion_use_ssh        = var.create_bastion && !var.bastion_ssm_only
+  bastion_use_ssm        = var.create_bastion && var.bastion_enable_ssm
+  bastion_public_ip = var.create_bastion ? (
+    local.bastion_use_eip ? aws_eip.bastion[0].public_ip : aws_instance.bastion[0].public_ip
+  ) : ""
   bastion_lookup_operator_ip = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 && var.bastion_operator_public_ip == ""
   bastion_operator_ip_cidr = var.create_bastion && local.bastion_use_ssh && var.bastion_include_current_ip && length(var.bastion_ssh_allowed_cidrs) > 0 ? [
     var.bastion_operator_public_ip != "" ? (
@@ -279,6 +283,22 @@ resource "aws_instance" "bastion" {
   }
 }
 
+resource "aws_eip" "bastion" {
+  count  = local.bastion_use_eip ? 1 : 0
+  domain = "vpc"
+
+  tags = merge(var.common_tags, {
+    Name = "${local.bastion_name}-eip"
+  })
+}
+
+resource "aws_eip_association" "bastion" {
+  count = local.bastion_use_eip ? 1 : 0
+
+  allocation_id = aws_eip.bastion[0].id
+  instance_id   = aws_instance.bastion[0].id
+}
+
 resource "null_resource" "bastion_ready" {
   count = local.bastion_use_ssh ? 1 : 0
 
@@ -288,11 +308,13 @@ resource "null_resource" "bastion_ready" {
 
   connection {
     type        = "ssh"
-    host        = aws_instance.bastion[0].public_ip != "" ? aws_instance.bastion[0].public_ip : aws_instance.bastion[0].private_ip
+    host        = local.bastion_public_ip != "" ? local.bastion_public_ip : aws_instance.bastion[0].private_ip
     user        = "ubuntu"
     private_key = local.bastion_create_keypair ? tls_private_key.bastion[0].private_key_pem : file(abspath(pathexpand(var.bastion_ssh_private_key_file)))
     timeout     = "15m"
   }
+
+  depends_on = [aws_eip_association.bastion]
 
   provisioner "remote-exec" {
     inline = [

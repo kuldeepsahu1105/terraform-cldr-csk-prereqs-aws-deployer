@@ -3,7 +3,11 @@ output "instance_id" {
 }
 
 output "public_ip" {
-  value = var.create_bastion ? aws_instance.bastion[0].public_ip : ""
+  value = local.bastion_public_ip
+}
+
+output "eip_allocation_id" {
+  value = local.bastion_use_eip ? aws_eip.bastion[0].id : ""
 }
 
 output "private_ip" {
@@ -12,7 +16,7 @@ output "private_ip" {
 
 output "ip" {
   value = var.create_bastion ? (
-    aws_instance.bastion[0].public_ip != "" ? aws_instance.bastion[0].public_ip : aws_instance.bastion[0].private_ip
+    local.bastion_public_ip != "" ? local.bastion_public_ip : aws_instance.bastion[0].private_ip
   ) : ""
 }
 
@@ -25,7 +29,7 @@ output "ssh_key_file" {
 }
 
 output "ssh_login_command" {
-  value = local.bastion_use_ssh ? "ssh -i ${local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file} ubuntu@${aws_instance.bastion[0].public_ip}" : ""
+  value = local.bastion_use_ssh ? "ssh -i ${local.bastion_create_keypair ? local_sensitive_file.bastion_pem_file[0].filename : var.bastion_ssh_private_key_file} ubuntu@${local.bastion_public_ip}" : ""
 }
 
 output "ice_connect_command" {
