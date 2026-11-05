@@ -13,7 +13,7 @@
 # limitations under the License.
 
 locals {
-  bastion_name               = "${var.prefix}-csk-bastion"
+  bastion_name               = "${var.prefix}-bastion"
   bastion_sg_name            = "${var.prefix}-csk-bastion-sg"
   bastion_keypair_name       = "${var.prefix}-csk-bastion-keypair"
   bastion_create_keypair     = !var.bastion_ssm_only && var.bastion_ssh_private_key_file == null

@@ -80,6 +80,7 @@ create_public_subnet = true
 ## Bastion host (optional)
 ### Set create_bastion = false to omit the bastion.
 ### When enabled, create_public_subnet must also be true.
+### Its EC2 Name tag is "<prefix>-bastion"; CSK-installer-created instances use their own csk-marked names.
 
 create_bastion = true
 

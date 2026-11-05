@@ -29,6 +29,8 @@ grep -q 'module.identity.local_file.credentials_csv' moved.tf
 grep -q 'module.bastion.local_sensitive_file.bastion_pem_file' moved.tf
 grep -q 'bastion_user_data_base64[[:space:]]*=[[:space:]]*base64gzip' modules/bastion/main.tf
 grep -q 'length(local.bastion_user_data_base64)[[:space:]]*<=[[:space:]]*21848' modules/bastion/main.tf
+grep -Fq 'bastion_name               = "${var.prefix}-bastion"' modules/bastion/main.tf
+grep -q 'Name[[:space:]]*=[[:space:]]*local\.bastion_name' modules/bastion/main.tf
 
 for toolkit_file in \
   create-hosted-zones.sh \

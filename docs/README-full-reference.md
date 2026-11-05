@@ -812,6 +812,19 @@ terraform output -raw cost_report_file
 
 When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh.tftpl` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
 
+The prereqs-created EC2 instance `Name` tag is `<prefix>-bastion`. The intended
+CSK-installer naming is `<prefix>-csk-<role>`, but that separate upstream change
+is currently blocked by the installer image lacking a separate naming input;
+this repository does not rename installer-created instances. The
+key pair, security group, and SSM resources keep their existing names. For an
+already-managed bastion, the next Terraform apply changes only its `Name` tag
+from `<prefix>-csk-bastion` to `<prefix>-bastion`; EC2 instance identity and
+Terraform addresses remain unchanged, so this tag update does not replace the
+instance. Other configuration changes or drift may produce additional plan
+actions, so review the plan before applying. No apply is run automatically.
+There is no dedicated bastion name override input; the resource-specific `Name`
+continues to take precedence over `tags.Name`.
+
 By default, the same gzip-compressed user-data payload installs the complete
 `scripts/ccf-dns` runtime toolkit at `/home/ubuntu/ccf-dns`, including its
 executable scripts, `lib/caddy-reload.sh`, and ExternalDNS example. The full
