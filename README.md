@@ -44,6 +44,10 @@ Existing installations need a reviewed prerequisites plan/apply using the
 original provisioning identity and workspace; pulling source alone does not
 update the restricted user's IAM policy.
 
+The restricted S3 policy grants `s3:GetBucketTagging` and `s3:PutBucketTagging`
+on the stack's exact bucket ARN (not object ARNs or all buckets), allowing the
+downstream installer to read and update cost tags.
+
 **Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for legacy dynamic cost pricing (default on; set `cost_use_dynamic_pricing = false` to avoid live lookup), and curl for operator IP auto-detection. Offline v1 cost reporting needs only Python 3.9+. The optional S3 backend template needs Terraform `>= 1.10`.
 
 **Before any plan/apply:** follow the [pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) for AWS authentication, actual input names, conditional settings, backend setup, and generated-file handling. This module uses **Terraform `.tfvars` files, not an `.env` file**. The sample enables chargeable optional resources; do not run it unchanged. Examples below use `coetest` as a concrete prefix: replace it consistently with your own unique 4–10 character prefix.

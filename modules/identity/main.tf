@@ -520,6 +520,8 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
 
     actions = [
       "s3:DeleteBucket",
+      "s3:GetBucketTagging",
+      "s3:PutBucketTagging",
       "s3:ListBucket",
       "s3:ListBucketMultipartUploads"
     ]
