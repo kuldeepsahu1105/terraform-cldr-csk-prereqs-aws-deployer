@@ -105,6 +105,7 @@ module "identity" {
   root_path                    = path.root
   vpc_id                       = module.network.vpc_id
   s3_bucket_arn                = module.storage.arn
+  efs_file_system_arn          = module.efs.arn
   route53_public_zone_arn      = var.create_public_hosted_zone ? module.dns.public_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}"
   route53_private_zone_arn     = var.create_private_hosted_zone ? module.dns.private_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}"
   create_iam_user              = var.create_iam_user

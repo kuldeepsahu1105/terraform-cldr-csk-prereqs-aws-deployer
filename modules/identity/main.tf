@@ -91,6 +91,16 @@ EOF
 data "aws_iam_policy_document" "ccf_restricted_ec2" {
   count = var.create_iam_policies ? 1 : 0
 
+  dynamic "statement" {
+    for_each = var.efs_file_system_arn != "" ? [var.efs_file_system_arn] : []
+    content {
+      sid       = "TagStackEfs"
+      effect    = "Allow"
+      actions   = ["elasticfilesystem:TagResource"]
+      resources = [statement.value]
+    }
+  }
+
   statement {
     effect = "Allow"
 

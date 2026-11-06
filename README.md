@@ -29,6 +29,21 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 
 ## Quick Start
 
+Public subnets never receive `kubernetes.io/role/internal-elb` from this module,
+even if supplied in global `tags` or `public_subnets[].tags`. A reviewed
+plan/apply removes an existing managed public-subnet copy. Private subnets retain
+their existing `enable_private_subnet_internal_elb_tag` behavior. LCM may also
+write subnet tags independently; the E2E installer's post-install reconciliation
+removes the public copy without re-creating the cluster.
+
+When EFS is enabled, the existing restricted EC2/workload managed policy also
+allows `elasticfilesystem:TagResource` on this stack's exact filesystem ARN.
+This supports the downstream installer's cost-tagging step without granting EFS
+tagging across the account. With EFS disabled, no tagging grant is emitted.
+Existing installations need a reviewed prerequisites plan/apply using the
+original provisioning identity and workspace; pulling source alone does not
+update the restricted user's IAM policy.
+
 **Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for legacy dynamic cost pricing (default on; set `cost_use_dynamic_pricing = false` to avoid live lookup), and curl for operator IP auto-detection. Offline v1 cost reporting needs only Python 3.9+. The optional S3 backend template needs Terraform `>= 1.10`.
 
 **Before any plan/apply:** follow the [pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) for AWS authentication, actual input names, conditional settings, backend setup, and generated-file handling. This module uses **Terraform `.tfvars` files, not an `.env` file**. The sample enables chargeable optional resources; do not run it unchanged. Examples below use `coetest` as a concrete prefix: replace it consistently with your own unique 4–10 character prefix.

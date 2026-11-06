@@ -85,7 +85,7 @@ resource "aws_subnet" "csk_public" {
   map_public_ip_on_launch = true
   availability_zone       = each.value.az
 
-  tags = merge(
+  tags = { for key, value in merge(
     local.common_tags,
     each.value.tags,
     {
@@ -94,7 +94,7 @@ resource "aws_subnet" "csk_public" {
     var.enable_public_subnet_elb_tag ? {
       "kubernetes.io/role/elb" = "1"
     } : {}
-  )
+  ) : key => value if key != "kubernetes.io/role/internal-elb" }
 
   lifecycle {
     ignore_changes = [tags["kubernetes.io/role/elb"]]
