@@ -1,0 +1,110 @@
+"""Offline checks for bastion bootstrap rendering, size, and readiness."""
+import base64
+import gzip
+import json
+import os
+import re
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / "modules/bastion/main.tf").read_text()
+
+
+def hcl_string(value):
+    return json.dumps(value.replace("${", "$${").replace("%{", "%%{"))
+
+
+def console(expression, directory):
+    result = subprocess.run(
+        ["terraform", f"-chdir={directory}", "console", "-no-color"],
+        input=f"jsonencode({expression})\n",
+        text=True,
+        capture_output=True,
+        check=True,
+        env={**os.environ, "CHECKPOINT_DISABLE": "1"},
+    )
+    return json.loads(json.loads(result.stdout.strip()))
+
+
+class BastionBootstrapTests(unittest.TestCase):
+    def test_rendered_payloads_and_size_guard(self):
+        versions = re.search(r'bastion_tool_versions\s*=\s*(\{.*?\n  \})', SOURCE, re.S).group(1)
+        versions = re.sub(r'(?<=")\s+(?=\w+\s*=)', ", ", versions).replace("\n", " ")
+        files = re.sub(r"\s+", " ", re.search(r"ccf_dns_files\s*=\s*(\[.*?\n  \])", SOURCE, re.S).group(1))
+        commands = re.sub(r"\s+", " ", re.search(
+            r'ccf_dns_file_install_commands\s*=\s*(join\("\\n", \[.*?\n  \]\))', SOURCE, re.S
+        ).group(1))
+        block = textwrap.dedent(re.search(
+            r"ccf_dns_install_script\s*=.*?<<-EOT\n(.*?)\n  EOT", SOURCE, re.S
+        ).group(1)) + "\n"
+        guard = re.search(r"condition\s*=\s*(length\(local\.bastion_user_data_base64\).*21848.*)", SOURCE).group(1)
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as directory:
+            for user, home, enabled in (
+                ("ubuntu", "/home/ubuntu", False),
+                ("ubuntu", "/home/ubuntu", True),
+                ("root", "/root", True),
+                ("ec2-user", "/home/ec2-user", True),
+            ):
+                with self.subTest(user=user, enabled=enabled):
+                    install_dir = home + "/ccf-dns"
+                    cmd_expr = commands.replace("local.ccf_dns_files", files).replace(
+                        "local.ccf_dns_install_dir", hcl_string(install_dir)
+                    ).replace("var.root_path", hcl_string(str(ROOT)))
+                    install_commands = console(cmd_expr, directory)
+                    install = block.replace("${local.ccf_dns_install_user}", user).replace(
+                        "${local.ccf_dns_install_dir}", install_dir
+                    ).replace("${local.ccf_dns_file_install_commands}", install_commands).replace("$${", "${")
+                    expression = (
+                        f"templatefile({hcl_string(str(template))}, merge({versions}, "
+                        f"{{ccf_dns_install_script = {hcl_string(install if enabled else '')}}}))"
+                    )
+                    script = console(expression, directory)
+                    subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+                    encoded = console(f"base64gzip({expression})", directory)
+                    compressed = base64.b64decode(encoded)
+                    self.assertEqual(gzip.decompress(compressed).decode(), script)
+                    self.assertLessEqual(len(compressed), 16384)
+                    self.assertTrue(console(guard.replace("local.bastion_user_data_base64", hcl_string(encoded)), directory))
+                    self.assertEqual("=== Install CCF DNS toolkit ===" in script, enabled)
+
+            for size in (16383, 16384, 16385, 16386, 16387):
+                with self.subTest(bytes=size):
+                    encoded = (
+                        f'base64encode(format("%s%s", join("", [for i in range({size // 1024}) : '
+                        'join("", [for j in range(1024) : "x"])]), '
+                        f'join("", [for j in range({size % 1024}) : "x"])))'
+                    )
+                    result = console(guard.replace("local.bastion_user_data_base64", encoded), directory)
+                    self.assertEqual(result, size <= 16384)
+
+    def test_readiness_propagates_cloud_init_and_aws_failures(self):
+        inline = re.search(r'provisioner "remote-exec"\s*\{\s*inline\s*=\s*\[(.*?)\n\s*\]', SOURCE, re.S).group(1)
+        commands = [json.loads(item) for item in re.findall(r'^\s*("(?:\\.|[^"\\])*")\s*,?\s*$', inline, re.M)]
+        self.assertEqual(len(commands), 2)
+        script = "\n".join(commands).replace("$${", "${") + "\n"
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("cloud-init", "aws"):
+                path = Path(directory, name)
+                path.write_text(f'#!/bin/sh\nprintf "%s\\n" {name} >> "$CALLS"\nexit "${{{name.upper().replace("-", "_")}_EXIT}}"\n')
+                path.chmod(0o755)
+            for cloud_status, aws_status in ((0, 0), (1, 0), (2, 0), (0, 7)):
+                with self.subTest(cloud_status=cloud_status, aws_status=aws_status):
+                    calls = Path(directory, "calls")
+                    calls.write_text("")
+                    result = subprocess.run(
+                        ["/bin/sh"], input=script, text=True, capture_output=True,
+                        env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}", "CALLS": str(calls),
+                             "CLOUD_INIT_EXIT": str(cloud_status), "AWS_EXIT": str(aws_status)},
+                    )
+                    self.assertEqual(result.returncode, cloud_status or aws_status)
+                    self.assertEqual(calls.read_text().splitlines(), ["cloud-init"] if cloud_status else ["cloud-init", "aws"])
+
+
+if __name__ == "__main__":
+    unittest.main()
