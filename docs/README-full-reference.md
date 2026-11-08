@@ -998,11 +998,18 @@ When `create_iam_user = true` and `create_iam_policies = true`, the module creat
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
-| EC2/ELB policy | `<prefix>-restricted-ec2-policy` — scoped EC2, ELB, EFS describe, and pricing actions within the VPC |
+| EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — EC2, ELB, EFS, pricing, and tagged-resource discovery actions |
 | Glue policy | `<prefix>-restricted-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
 | IAM policy | `<prefix>-restricted-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
 | Route 53 policy | `<prefix>-restricted-route53-policy` — change records in created or referenced hosted zones |
 | S3 policy | `<prefix>-restricted-s3-policy` — list/read/write/delete on the created S3 bucket |
+
+The EC2/workload policy allows `tag:GetResources` for tagged-resource discovery.
+AWS requires `Resource: "*"` for this read action, so discovery is not limited
+to the stack's prefix; the statement does not allow tag changes. For an existing
+deployment, use its original provisioning identity, configuration, and
+workspace to review and apply the prerequisites changes. Updating source alone
+does not update the attached managed policy.
 
 > **Security warning:** `<prefix>-iam-credentials.csv` contains long-lived AWS access keys. Never commit it to version control. It is excluded by `.gitignore`.
 

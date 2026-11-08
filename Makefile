@@ -65,6 +65,7 @@ dashboard-test:
 
 test:
 	@$(MAKE) dashboard-test
+	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_ccf_tagged_resources_policy.py' -v
 	@bash "$(TF_ROOT)/tests/module-architecture.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-caddy-reload.sh"
 	@bash "$(TF_ROOT)/tests/ccf-dns-awc.sh"

@@ -48,6 +48,13 @@ The restricted S3 policy grants `s3:GetBucketTagging` and `s3:PutBucketTagging`
 on the stack's exact bucket ARN (not object ARNs or all buckets), allowing the
 downstream installer to read and update cost tags.
 
+The restricted EC2/workload policy also allows `tag:GetResources` for tagged
+resource discovery. AWS requires `Resource: "*"` for this read action, so
+discovery is not limited to the stack's prefix; it does not grant tag changes.
+Existing installations require a reviewed prerequisites plan/apply with the
+original provisioning identity, configuration, and workspace to update the
+managed policy; pulling source alone does not update the user's permissions.
+
 **Prerequisites:** Terraform `>= 1.3` (or OpenTofu `>= 1.6`), AWS credentials with permissions for enabled resources, AWS CLI + jq for legacy dynamic cost pricing (default on; set `cost_use_dynamic_pricing = false` to avoid live lookup), and curl for operator IP auto-detection. Offline v1 cost reporting needs only Python 3.9+. The optional S3 backend template needs Terraform `>= 1.10`.
 
 **Before any plan/apply:** follow the [pre-run configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist) for AWS authentication, actual input names, conditional settings, backend setup, and generated-file handling. This module uses **Terraform `.tfvars` files, not an `.env` file**. The sample enables chargeable optional resources; do not run it unchanged. Examples below use `coetest` as a concrete prefix: replace it consistently with your own unique 4–10 character prefix.
@@ -211,7 +218,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | `create_efs` | Encrypted EFS + mount targets in every private subnet |
 | `create_s3_bucket` | `<prefix>-<s3_bucket_name>` bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
-| `create_iam_user` + `create_iam_policies` | Scoped IAM user + 4 CCF/CSK policies + local credentials CSV |
+| `create_iam_user` + `create_iam_policies` | Scoped IAM user + 5 CCF/CSK policies + local credentials CSV |
 | `enable_hosted_ccf_registration` | Isolated hosted CCF AWS credential handoff/transport (default off) |
 | `create_public_hosted_zone` | Public Route 53 zone `<prefix>.<parent>` |
 | `create_private_hosted_zone` | VPC-associated private zone (same DNS name) |
@@ -619,9 +626,9 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 |---|---|
 | IAM user | `<prefix>-csk-ccf-awc-restricted` |
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
-| Policies | EC2/ELB, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — four scoped guardrail policies |
+| Policies | EC2/ELB, Glue, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — five guardrail policies |
 
-The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The four module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
+The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The five module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
