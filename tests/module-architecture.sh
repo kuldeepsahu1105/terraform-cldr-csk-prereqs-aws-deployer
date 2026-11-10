@@ -105,5 +105,14 @@ test "$bucket_resource_in_object" -eq 0 && test "$object_resource_in_object" -eq
   exit 1
 }
 
+grep -q 'Action[[:space:]]*=[[:space:]]*\["route53:GetHostedZone"\]' modules/bastion/main.tf || {
+  printf 'The bastion Route 53 policy must grant GetHostedZone\n' >&2
+  exit 1
+}
+grep -q 'Resource[[:space:]]*=[[:space:]]*var.route53_hosted_zone_arns' modules/bastion/main.tf || {
+  printf 'The bastion GetHostedZone permission must be scoped to configured hosted zones\n' >&2
+  exit 1
+}
+
 printf 'module architecture contract passed\n'
 python3 -B "$repo_root/tests/test_bastion_bootstrap.py"

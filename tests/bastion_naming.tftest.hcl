@@ -15,6 +15,7 @@ run "prereqs_bastion_name_and_supporting_identities" {
     prefix                          = "coepse"
     aws_region                      = "us-east-1"
     common_tags                     = { Owner = "test", Name = "common-name" }
+    route53_hosted_zone_arns        = ["arn:aws:route53:::hostedzone/Z0123456789"]
     vpc_id                          = "vpc-00000000000000000"
     public_subnet_id                = "subnet-00000000000000000"
     intra_cluster_security_group_id = "sg-00000000000000000"
@@ -52,5 +53,10 @@ run "prereqs_bastion_name_and_supporting_identities" {
   assert {
     condition     = aws_iam_role.bastion_ssm[0].name == "coepse-csk-bastion-ssm" && aws_iam_instance_profile.bastion_ssm[0].name == "coepse-csk-bastion-ssm"
     error_message = "The SSM role and instance profile names must remain unchanged."
+  }
+
+  assert {
+    condition     = strcontains(aws_iam_role_policy.bastion_route53_read[0].policy, "route53:GetHostedZone") && strcontains(aws_iam_role_policy.bastion_route53_read[0].policy, "arn:aws:route53:::hostedzone/Z0123456789")
+    error_message = "The bastion Route 53 read policy must grant GetHostedZone only for configured hosted zones."
   }
 }

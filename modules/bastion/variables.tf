@@ -1,6 +1,7 @@
 variable "prefix" { type = string }
 variable "aws_region" { type = string }
 variable "common_tags" { type = map(string) }
+variable "route53_hosted_zone_arns" { type = list(string) }
 variable "vpc_id" { type = string }
 variable "public_subnet_id" { type = string }
 variable "intra_cluster_security_group_id" { type = string }

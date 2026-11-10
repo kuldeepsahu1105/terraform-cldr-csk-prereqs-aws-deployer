@@ -165,10 +165,27 @@ resource "aws_iam_role_policy_attachment" "bastion_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+resource "aws_iam_role_policy" "bastion_route53_read" {
+  count = local.bastion_use_ssm ? 1 : 0
+
+  name = "${var.prefix}-csk-bastion-route53-read"
+  role = aws_iam_role.bastion_ssm[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["route53:GetHostedZone"]
+      Resource = var.route53_hosted_zone_arns
+    }]
+  })
+}
+
 resource "aws_iam_instance_profile" "bastion_ssm" {
   count = local.bastion_use_ssm ? 1 : 0
   name  = "${var.prefix}-csk-bastion-ssm"
   role  = aws_iam_role.bastion_ssm[0].name
+
+  depends_on = [aws_iam_role_policy.bastion_route53_read]
 
   tags = merge(var.common_tags, {
     Name = "${var.prefix}-csk-bastion-ssm"

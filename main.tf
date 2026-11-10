@@ -73,9 +73,13 @@ module "efs" {
 module "bastion" {
   source = "./modules/bastion"
 
-  prefix                          = var.prefix
-  aws_region                      = var.aws_region
-  common_tags                     = local.common_tags
+  prefix      = var.prefix
+  aws_region  = var.aws_region
+  common_tags = local.common_tags
+  route53_hosted_zone_arns = compact([
+    var.create_public_hosted_zone ? module.dns.public_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}",
+    var.create_private_hosted_zone ? module.dns.private_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}",
+  ])
   vpc_id                          = module.network.vpc_id
   public_subnet_id                = try(module.network.public_subnets["0"].id, "")
   intra_cluster_security_group_id = module.network.intra_cluster_security_group_id
