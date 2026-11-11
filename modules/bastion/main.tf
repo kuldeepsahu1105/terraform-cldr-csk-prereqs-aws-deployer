@@ -313,7 +313,7 @@ resource "null_resource" "bastion_ready" {
 
   provisioner "remote-exec" {
     inline = [
-      "cloud-init status --wait || exit $?",
+      "status_rc=0; cloud_init_status=$(cloud-init status --wait 2>&1) || status_rc=$?; printf '%s\\n' \"$cloud_init_status\"; if [ \"$status_rc\" -ne 0 ] && ! printf '%s\\n' \"$cloud_init_status\" | grep -q '^status: done$'; then exit \"$status_rc\"; fi",
       "if ! command -v aws >/dev/null 2>&1; then sudo bash -c 'set -euxo pipefail; case \"$(dpkg --print-architecture)\" in amd64) AWSCLI_ARCH=x86_64 ;; arm64) AWSCLI_ARCH=aarch64 ;; *) echo \"Unsupported architecture: $(dpkg --print-architecture)\" >&2; exit 1 ;; esac; AWSCLI_TMP_DIR=$(mktemp -d); curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 300 \"https://awscli.amazonaws.com/awscli-exe-linux-$AWSCLI_ARCH.zip\" -o \"$AWSCLI_TMP_DIR/awscliv2.zip\"; unzip -q \"$AWSCLI_TMP_DIR/awscliv2.zip\" -d \"$AWSCLI_TMP_DIR\"; \"$AWSCLI_TMP_DIR/aws/install\" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin --update; rm -rf \"$AWSCLI_TMP_DIR\"'; fi; command -v aws && aws --version",
     ]
   }
