@@ -72,6 +72,26 @@ apt-get update
 apt-get install -y python3-pip python3.12-venv ca-certificates curl gnupg unzip git jq
 
 # =============================================================
+# Install AWS CLI v2
+# =============================================================
+log "=== Install AWS CLI v2 ==="
+case "$(dpkg --print-architecture)" in
+  amd64) AWSCLI_ARCH=x86_64 ;;
+  arm64) AWSCLI_ARCH=aarch64 ;;
+  *) log "Unsupported architecture for AWS CLI v2: $(dpkg --print-architecture)"; exit 1 ;;
+esac
+AWSCLI_TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$AWSCLI_TMP_DIR"' EXIT
+curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 300 \
+  "https://awscli.amazonaws.com/awscli-exe-linux-$${AWSCLI_ARCH}.zip" \
+  -o "$${AWSCLI_TMP_DIR}/awscliv2.zip"
+unzip -q "$${AWSCLI_TMP_DIR}/awscliv2.zip" -d "$${AWSCLI_TMP_DIR}"
+"$${AWSCLI_TMP_DIR}/aws/install" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin --update
+aws --version
+rm -rf "$${AWSCLI_TMP_DIR}"
+trap - EXIT
+
+# =============================================================
 # 2. Python Virtual Environment at /opt/csk-venv
 # =============================================================
 log "=== 2. Python Virtual Environment ==="

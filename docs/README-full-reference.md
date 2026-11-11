@@ -810,7 +810,7 @@ terraform output -raw cost_report_file
 
 ## Bastion Host
 
-When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh.tftpl` and Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that also verifies AWS CLI v2 installation.
+When `create_bastion = true`, Terraform launches an Ubuntu 24.04 LTS EC2 instance in the first public subnet. The instance is bootstrapped by `files/bastion-csk-installer-prereqs.sh.tftpl`, which installs AWS CLI v2 and logs bootstrap steps. Terraform waits for cloud-init to finish (up to 15 minutes) via a `null_resource` SSH probe that installs AWS CLI v2 if missing (including on existing bastions), then verifies it is available.
 
 The prereqs-created EC2 instance `Name` tag is `<prefix>-bastion`. The intended
 CSK-installer naming is `<prefix>-csk-<role>`, but that separate upstream change
@@ -870,7 +870,7 @@ but it does not reinstall the toolkit on an already-bootstrapped instance.
 | kind | `0.26.0` from kind release artifacts |
 | clusterctl | `1.9.4` from Cluster API release artifacts |
 | Caddy | Latest from Caddy apt repository |
-| AWS CLI v2 | Installed by Terraform readiness probe after cloud-init |
+| AWS CLI v2 | Installed by cloud-init bootstrap, with a retrying readiness-probe fallback if missing |
 
 Versions for templated tools are pinned in `local.bastion_tool_versions` in `modules/bastion/main.tf` and passed into the bootstrap script via `templatefile()`.
 

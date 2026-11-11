@@ -32,6 +32,19 @@ def console(expression, directory):
 
 
 class BastionBootstrapTests(unittest.TestCase):
+    def test_aws_cli_v2_is_installed_during_logged_bootstrap(self):
+        template = (ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl").read_text()
+        install_step = template.index('log "=== Install AWS CLI v2 ==="')
+        complete_step = template.index('log "=== Provisioning complete ==="')
+        self.assertLess(install_step, complete_step)
+        self.assertIn("amd64) AWSCLI_ARCH=x86_64", template)
+        self.assertIn("arm64) AWSCLI_ARCH=aarch64", template)
+        self.assertIn(
+            '"$${AWSCLI_TMP_DIR}/aws/install" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin --update',
+            template,
+        )
+        self.assertIn('aws --version', template[install_step:complete_step])
+
     def test_rendered_payloads_and_size_guard(self):
         versions = re.search(r'bastion_tool_versions\s*=\s*(\{.*?\n  \})', SOURCE, re.S).group(1)
         versions = re.sub(r'(?<=")\s+(?=\w+\s*=)', ", ", versions).replace("\n", " ")
@@ -87,6 +100,11 @@ class BastionBootstrapTests(unittest.TestCase):
         inline = re.search(r'provisioner "remote-exec"\s*\{\s*inline\s*=\s*\[(.*?)\n\s*\]', SOURCE, re.S).group(1)
         commands = [json.loads(item) for item in re.findall(r'^\s*("(?:\\.|[^"\\])*")\s*,?\s*$', inline, re.M)]
         self.assertEqual(len(commands), 2)
+        self.assertIn("if ! command -v aws", commands[1])
+        self.assertIn("sudo bash -c 'set -euxo pipefail", commands[1])
+        self.assertIn("--retry 5 --retry-all-errors", commands[1])
+        self.assertIn("AWSCLI_TMP_DIR/aws/install", commands[1])
+        self.assertTrue(commands[1].endswith("command -v aws && aws --version"))
         script = "\n".join(commands).replace("$${", "${") + "\n"
         with tempfile.TemporaryDirectory() as directory:
             for name in ("cloud-init", "aws"):

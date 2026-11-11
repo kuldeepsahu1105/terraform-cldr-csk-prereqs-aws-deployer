@@ -314,7 +314,7 @@ resource "null_resource" "bastion_ready" {
   provisioner "remote-exec" {
     inline = [
       "cloud-init status --wait || exit $?",
-      "bash -c 'set -euo pipefail; if ! command -v aws >/dev/null 2>&1; then case \"$(uname -m)\" in x86_64) AWSCLI_ARCH=x86_64 ;; aarch64) AWSCLI_ARCH=aarch64 ;; *) echo \"Unsupported architecture: $(uname -m)\" >&2; exit 1 ;; esac; curl -fsSL \"https://awscli.amazonaws.com/awscli-exe-linux-$${AWSCLI_ARCH}.zip\" -o /tmp/awscliv2.zip; sudo apt-get install -y unzip; unzip -q /tmp/awscliv2.zip -d /tmp; sudo /tmp/aws/install --update; rm -rf /tmp/awscliv2.zip /tmp/aws; fi; aws --version'",
+      "if ! command -v aws >/dev/null 2>&1; then sudo bash -c 'set -euxo pipefail; case \"$(dpkg --print-architecture)\" in amd64) AWSCLI_ARCH=x86_64 ;; arm64) AWSCLI_ARCH=aarch64 ;; *) echo \"Unsupported architecture: $(dpkg --print-architecture)\" >&2; exit 1 ;; esac; AWSCLI_TMP_DIR=$(mktemp -d); curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 300 \"https://awscli.amazonaws.com/awscli-exe-linux-$AWSCLI_ARCH.zip\" -o \"$AWSCLI_TMP_DIR/awscliv2.zip\"; unzip -q \"$AWSCLI_TMP_DIR/awscliv2.zip\" -d \"$AWSCLI_TMP_DIR\"; \"$AWSCLI_TMP_DIR/aws/install\" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin --update; rm -rf \"$AWSCLI_TMP_DIR\"'; fi; command -v aws && aws --version",
     ]
   }
 }
