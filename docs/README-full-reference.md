@@ -857,7 +857,7 @@ but it does not reinstall the toolkit on an already-bootstrapped instance.
 |---|---|
 | Docker CE | Latest from Docker apt repository; `ubuntu` user in `docker` group |
 | Podman | Latest from Ubuntu apt repository; `ubuntu` user added to `podman` group when present |
-| Ansible Core | `2.17.8` in shared venv at `/opt/csk-venv` (group `csk`, mode `2774`) |
+| Ansible Core | `2.17.8` in shared venv at `/opt/csk-venv` (group `csk`, readable and executable by all users) |
 | Ansible collections | `ansible.posix`, `ansible.utils`, `ansible.netcommon`, `community.general`, `kubernetes.core`, `community.kubernetes` |
 | OpenTofu | `1.6.2` |
 | ORAS CLI | `1.2.0` |
@@ -874,7 +874,29 @@ but it does not reinstall the toolkit on an already-bootstrapped instance.
 
 Versions for templated tools are pinned in `local.bastion_tool_versions` in `modules/bastion/main.tf` and passed into the bootstrap script via `templatefile()`.
 
-The shared Python venv is auto-activated for the `ubuntu` user on login via `~/.bashrc`.
+The shared Python venv is auto-activated for all users, including `ubuntu` and
+`root`, in interactive login and Bash shells. Non-interactive shells and
+already-active virtual environments are left unchanged. This configuration
+is installed during instance bootstrap; existing bastions need to be updated
+separately because cloud-init does not normally rerun user data.
+
+On an existing bastion, run the following once, then start a new shell:
+
+```bash
+sudo chmod -R o+rX /opt/csk-venv
+sudo tee /etc/profile.d/csk-venv.sh >/dev/null <<'EOF'
+case "$-" in
+  *i*) ;;
+  *) return ;;
+esac
+if [ -z "${VIRTUAL_ENV:-}" ] && [ -r /opt/csk-venv/bin/activate ]; then
+    . /opt/csk-venv/bin/activate
+fi
+EOF
+if ! grep -qF '. /etc/profile.d/csk-venv.sh' /etc/bash.bashrc; then
+  printf '\nif [ -r /etc/profile.d/csk-venv.sh ]; then\n    . /etc/profile.d/csk-venv.sh\nfi\n' | sudo tee -a /etc/bash.bashrc >/dev/null
+fi
+```
 
 ### Bootstrap logs
 

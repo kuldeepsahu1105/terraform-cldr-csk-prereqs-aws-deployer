@@ -108,7 +108,8 @@ else
   addgroup "$${WORKSPACE_GROUP}"
 fi
 chgrp -R "$${WORKSPACE_GROUP}" "$${VENV_DIR}"
-chmod -R 2774 "$${VENV_DIR}"
+chmod -R u=rwX,g=rwX,o=rX "$${VENV_DIR}"
+find "$${VENV_DIR}" -type d -exec chmod g+s {} +
 
 usermod -a -G "$${WORKSPACE_GROUP}" ubuntu
 
@@ -251,22 +252,23 @@ caddy version
 # 15. Auto-activate venv on login for all users
 # =============================================================
 log "=== 15. Configure venv auto-activation for all users ==="
-cat > /etc/profile.d/csk-venv.sh <<EOF
-# Activate CSK Python virtual environment
-if [ -z "$${VIRTUAL_ENV:-}" ] && [ -f "$${VENV_DIR}/bin/activate" ]; then
-    source "$${VENV_DIR}/bin/activate"
+cat > /etc/profile.d/csk-venv.sh <<'EOF'
+case "$-" in
+  *i*) ;;
+  *) return ;;
+esac
+if [ -z "$${VIRTUAL_ENV:-}" ] && [ -r /opt/csk-venv/bin/activate ]; then
+    . /opt/csk-venv/bin/activate
 fi
 EOF
 chmod 644 /etc/profile.d/csk-venv.sh
-for rc in /root/.bashrc /home/ubuntu/.bashrc; do
-  if ! grep -qF 'PS1="(csk-venv) \$PS1"' "$${rc}" 2>/dev/null; then
-    cat >> "$${rc}" <<'EOF'
-if [ -n "$VIRTUAL_ENV" ]; then
-    PS1="(csk-venv) $PS1"
+if ! grep -qF '. /etc/profile.d/csk-venv.sh' /etc/bash.bashrc; then
+  cat >> /etc/bash.bashrc <<'EOF'
+if [ -r /etc/profile.d/csk-venv.sh ]; then
+    . /etc/profile.d/csk-venv.sh
 fi
 EOF
-  fi
-done
+fi
 
 ${ccf_dns_install_script}
 
