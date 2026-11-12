@@ -896,7 +896,19 @@ EOF
 if ! grep -qF '. /etc/profile.d/csk-venv.sh' /etc/bash.bashrc; then
   printf '\nif [ -r /etc/profile.d/csk-venv.sh ]; then\n    . /etc/profile.d/csk-venv.sh\nfi\n' | sudo tee -a /etc/bash.bashrc >/dev/null
 fi
+for rc in /etc/skel/.bashrc /root/.bashrc /home/ubuntu/.bashrc; do
+  sudo grep -qF '# csk-venv prompt' "$rc" 2>/dev/null || sudo tee -a "$rc" >/dev/null <<'EOF'
+# csk-venv prompt
+if [ -n "${VIRTUAL_ENV:-}" ] && [ "${PS1#(csk-venv) }" = "${PS1}" ]; then
+    PS1="(csk-venv) ${PS1}"
+fi
+EOF
+done
 ```
+
+Ubuntu's default `~/.bashrc` redefines `PS1` after activation, so the
+`# csk-venv prompt` block restores the `(csk-venv)` prefix for `root`, `ubuntu`,
+and newly created users.
 
 ### Bootstrap logs
 

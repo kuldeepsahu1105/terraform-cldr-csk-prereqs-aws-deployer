@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -42,6 +43,25 @@ class BastionVenvTests(unittest.TestCase):
                         capture_output=True, text=True, check=True,
                     )
                     self.assertIn(f"VENV={expected}\n", result.stdout)
+
+    def test_prompt_prefix_survives_bashrc_reset_once(self):
+        block = re.search(
+            r"# csk-venv prompt\n(.*?)\nEOF", TEMPLATE, re.S,
+        ).group(1).replace("$${", "${")
+        for venv_value, ps1, expected in (
+            ("/opt/csk-venv", "user@host$ ", "(csk-venv) user@host$ "),
+            ("/opt/csk-venv", "(csk-venv) user@host$ ", "(csk-venv) user@host$ "),
+            ("", "user@host$ ", "user@host$ "),
+        ):
+            with self.subTest(venv=venv_value, ps1=ps1):
+                result = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-c",
+                     f"PS1={shlex.quote(ps1)}\n" + block + '\nprintf "%s" "$PS1"'],
+                    env={**os.environ, "VIRTUAL_ENV": venv_value},
+                    capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(result.stdout, expected)
+        self.assertIn("for rc in /etc/skel/.bashrc /root/.bashrc /home/ubuntu/.bashrc", TEMPLATE)
 
     def test_permissions_allow_other_users_to_traverse_and_execute(self):
         permissions = re.search(

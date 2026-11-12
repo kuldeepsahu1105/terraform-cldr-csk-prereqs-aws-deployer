@@ -269,6 +269,18 @@ if [ -r /etc/profile.d/csk-venv.sh ]; then
 fi
 EOF
 fi
+# Ubuntu's default ~/.bashrc resets PS1 after activation; restore the venv prefix.
+for rc in /etc/skel/.bashrc /root/.bashrc /home/ubuntu/.bashrc; do
+  [ -f "$${rc}" ] || continue
+  if ! grep -qF '# csk-venv prompt' "$${rc}"; then
+    cat >> "$${rc}" <<'EOF'
+# csk-venv prompt
+if [ -n "$${VIRTUAL_ENV:-}" ] && [ "$${PS1#(csk-venv) }" = "$${PS1}" ]; then
+    PS1="(csk-venv) $${PS1}"
+fi
+EOF
+  fi
+done
 
 ${ccf_dns_install_script}
 
