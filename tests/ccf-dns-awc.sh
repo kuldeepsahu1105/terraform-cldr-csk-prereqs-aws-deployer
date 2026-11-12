@@ -66,7 +66,8 @@ bash "$private" --base-domain example.com --prefix ccf --region us-east-1 \
 grep -q 'Planned provisioning summary' "${tmp}/private-summary"
 test "$(grep -c '^  .*\.ccf\.example\.com  A ALIAS -> internal.example.com$' "${tmp}/private-summary")" -eq 9
 test "$(grep -c '^aws route53 list-resource-record-sets ' "$calls")" -eq 9
-! grep -qE 'get-hosted-zone|list-hosted-zones|describe-load-balancers|change-resource-record-sets' "$calls"
+test "$(grep -c '^aws route53 get-hosted-zone ' "$calls")" -eq 2
+! grep -qE 'list-hosted-zones|describe-load-balancers|change-resource-record-sets' "$calls"
 
 : > "$calls"
 bash "$public" all --base-domain example.com --prefix ccf \
@@ -77,7 +78,8 @@ grep -q 'Planned Caddy summary' "${tmp}/public-summary"
 test "$(grep -c '^  .*\.ccf\.example\.com  A 192.0.2.10$' "${tmp}/public-summary")" -eq 9
 test "$(grep -c '^  .*\.ccf\.example\.com  https://internal.example.com:443$' "${tmp}/public-summary")" -eq 9
 test "$(grep -c '^aws route53 list-resource-record-sets ' "$calls")" -eq 9
-! grep -qE 'get-hosted-zone|list-hosted-zones|change-resource-record-sets' "$calls"
+test "$(grep -c '^aws route53 get-hosted-zone ' "$calls")" -eq 2
+! grep -qE 'list-hosted-zones|change-resource-record-sets' "$calls"
 test ! -e "${tmp}/dry-run"
 
 targets=()
@@ -170,15 +172,13 @@ test "$(grep -c '^aws route53 list-resource-record-sets ' "$calls")" -eq 29
 ! grep -q 'change-resource-record-sets' "$calls"
 
 : > "$calls"
-if bash "$core" route53 \
+bash "$core" route53 \
   --base-domain example.com \
   --prefix awc \
   --bastion-ip 192.0.2.10 \
-  --hosted-zone-id ZPUBLIC; then
-  printf 'expected live Route53 write gate failure\n' >&2
-  exit 1
-fi
-! grep -q 'change-resource-record-sets' "$calls"
+  --hosted-zone-id ZPUBLIC
+test "$(grep -c 'change-resource-record-sets' "$calls")" -eq 3
+grep -q 'CREATE' "$calls"
 
 : > "$calls"
 export AWS_RECORD_STATE=upsert

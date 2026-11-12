@@ -3,8 +3,8 @@
 # an internal NLB and its canonical hosted-zone ID.
 #
 # This script performs Route53 synchronization only (there is no Caddy mode).
-# Run with --dry-run first; add --yes only after reviewing the resolved private
-# zone, NLB target, and CREATE/UPSERT/SKIP decisions.
+# Run with --dry-run first to review the resolved private zone, NLB target,
+# and CREATE/UPSERT/SKIP decisions.
 set -euo pipefail
 
 BASE_DOMAIN=""
@@ -15,7 +15,6 @@ PRIVATE_HOSTED_ZONE_ID=""
 NLB_HOSTED_ZONE_ID=""
 AWS_PROFILE=""
 DRY_RUN=false
-CONFIRM=false
 RECORD_LABELS=()
 RECORD_FQDNS=()
 DEFAULT_RECORD_LABELS=(app api hub grafana prometheus eks-proxy tekton agent storybook)
@@ -46,7 +45,7 @@ Options:
   --record LABEL             Service label; repeat to replace the default list
   --fqdn FQDN                Full record name; repeat for nested/AWC aliases
   --profile PROFILE          AWS CLI named profile; normal AWS resolution is default
-  --yes                      Authorize Route53 record writes
+  --yes                      Accepted for backward compatibility; no effect
   --dry-run                  Query and preview without writes
   -h, --help                 Show this help
 
@@ -66,11 +65,11 @@ Examples:
     --nlb-dns internal.example.com \
     --fqdn console.awc.example.com \
     --fqdn knox.awc.example.com \
-    --private-zone-id Z0123456789EXAMPLE \
-    --yes
+    --private-zone-id Z0123456789EXAMPLE
 
 Safety:
-  Dry-run still performs Route53 and ELBv2 read calls. Writes require --yes.
+  Dry-run still performs Route53 and ELBv2 read calls. Without --dry-run,
+  Route53 changes are submitted without an additional confirmation.
   Use --nlb-hosted-zone-id to avoid discovery when the canonical zone is known.
   AWS credentials use normal CLI environment, config, SSO, role, or web-
   identity resolution; --profile selects a named profile. Do not manage the
@@ -87,9 +86,12 @@ require_value() {
   [[ $# -ge 2 && -n "$2" ]] || die "$1 requires a value."
 }
 
+lowercase() {
+  printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z'
+}
+
 normalize_domain() {
-  local value="${1%.}"
-  printf '%s' "${value,,}"
+  lowercase "${1%.}"
 }
 
 validate_domain() {
@@ -103,12 +105,17 @@ validate_label() {
 
 AWS_ARGS=()
 aws_cli() {
-  command aws "${AWS_ARGS[@]}" "$@"
+  command aws ${AWS_ARGS[@]+"${AWS_ARGS[@]}"} "$@"
 }
 
 resolve_private_zone() {
   if [[ -n "$PRIVATE_HOSTED_ZONE_ID" ]]; then
     [[ "$PRIVATE_HOSTED_ZONE_ID" =~ ^Z[A-Z0-9]+$ ]] || die "Invalid hosted zone ID: $PRIVATE_HOSTED_ZONE_ID"
+    local zone_name private
+    zone_name="$(aws_cli route53 get-hosted-zone --id "$PRIVATE_HOSTED_ZONE_ID" --query 'HostedZone.Name' --output text)"
+    private="$(aws_cli route53 get-hosted-zone --id "$PRIVATE_HOSTED_ZONE_ID" --query 'HostedZone.Config.PrivateZone' --output text)"
+    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "$(lowercase "$private")" == "true" ]] \
+      || die "Hosted zone $PRIVATE_HOSTED_ZONE_ID is not the private zone for $BASE_DOMAIN."
     return
   fi
 
@@ -143,7 +150,7 @@ resolve_nlb_zone() {
 
 record_fqdns() {
   local label
-  for label in "${RECORD_LABELS[@]}"; do
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do
     printf '%s.%s.%s\n' "$label" "$PREFIX" "$BASE_DOMAIN"
   done
   if [[ "${#RECORD_FQDNS[@]}" -gt 0 ]]; then
@@ -163,7 +170,7 @@ main() {
       --record) require_value "$@"; RECORD_LABELS+=("$2"); shift 2 ;;
       --fqdn) require_value "$@"; RECORD_FQDNS+=("$2"); shift 2 ;;
       --profile) require_value "$@"; AWS_PROFILE="$2"; shift 2 ;;
-      --yes) CONFIRM=true; shift ;;
+      --yes) shift ;;
       --dry-run) DRY_RUN=true; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "Unknown option: $1 (try --help)" ;;
@@ -177,7 +184,7 @@ main() {
   [[ -n "$REGION" ]] || die "--region is required."
   [[ -n "$NLB_DNS" ]] || die "--nlb-dns is required."
   BASE_DOMAIN="$(normalize_domain "$BASE_DOMAIN")"
-  PREFIX="${PREFIX,,}"
+  PREFIX="$(lowercase "$PREFIX")"
   NLB_DNS="$(normalize_domain "$NLB_DNS")"
   validate_domain "$BASE_DOMAIN"
   validate_domain "$NLB_DNS"
@@ -187,7 +194,7 @@ main() {
     RECORD_LABELS=("${DEFAULT_RECORD_LABELS[@]}")
   fi
   local label
-  for label in "${RECORD_LABELS[@]}"; do validate_label "$label"; done
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do validate_label "$label"; done
   local index
   for index in "${!RECORD_FQDNS[@]}"; do
     RECORD_FQDNS[$index]="$(normalize_domain "${RECORD_FQDNS[$index]}")"
@@ -225,7 +232,6 @@ main() {
     if "$DRY_RUN"; then
       log "  dry-run: no change submitted"
     else
-      "$CONFIRM" || die "Route53 changes require --yes."
       aws_cli route53 change-resource-record-sets \
         --hosted-zone-id "$PRIVATE_HOSTED_ZONE_ID" \
         --change-batch "$desired" >/dev/null

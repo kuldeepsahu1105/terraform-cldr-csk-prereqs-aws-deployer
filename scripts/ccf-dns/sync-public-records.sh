@@ -7,7 +7,7 @@
 #   caddy    Generate the Caddy snippet only; live output validates/reloads.
 #   all      Run Route53 synchronization followed by Caddy generation.
 #
-# Start with `all ... --dry-run`; add --yes only for a reviewed Route53 write.
+# Start with `all ... --dry-run` to review changes before writing.
 # TLS verification stays enabled unless --tls-insecure-skip-verify is explicit.
 set -euo pipefail
 
@@ -19,7 +19,6 @@ NLB_DNS=""
 HOSTED_ZONE_ID=""
 TTL=300
 DRY_RUN=false
-CONFIRM=false
 AWS_PROFILE=""
 CADDY_OUT_DIR="${CCF_CADDY_LIVE_DIR:-/etc/caddy/Caddyfile.d}"
 CADDY_FILE_NAME="ccf.caddyfile"
@@ -70,7 +69,7 @@ Options:
                             intended for a wrapper that reloads once after
                             generating multiple snippets
   --profile PROFILE         AWS CLI named profile; normal AWS resolution is default
-  --yes                     Authorize Route53 record writes
+  --yes                     Accepted for backward compatibility; no effect
   --dry-run                 Query and preview without writes or Caddy reload
   -h, --help                Show this help
 
@@ -92,12 +91,12 @@ Examples:
     --base-domain example.com \
     --prefix ccf \
     --bastion-ip 192.0.2.10 \
-    --hosted-zone-id Z0123456789EXAMPLE \
-    --yes
+    --hosted-zone-id Z0123456789EXAMPLE
 
 Safety:
   Dry-run performs AWS reads but makes no Route53 changes, file writes, or
-  reloads. Route53 writes require --yes. AWS credentials use normal CLI
+  reloads. Without --dry-run, Route53 changes are submitted without an
+  additional confirmation. AWS credentials use normal CLI
   environment, config, SSO, role, or web-identity resolution; --profile selects
   a named profile. TLS verification is enabled by default;
   --tls-insecure-skip-verify permits man-in-the-middle attacks and is only a
@@ -117,9 +116,12 @@ require_value() {
   [[ $# -ge 2 && -n "$2" ]] || die "$1 requires a value."
 }
 
+lowercase() {
+  printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z'
+}
+
 normalize_domain() {
-  local value="${1%.}"
-  printf '%s' "${value,,}"
+  lowercase "${1%.}"
 }
 
 validate_domain() {
@@ -145,12 +147,17 @@ validate_ipv4() {
 
 AWS_ARGS=()
 aws_cli() {
-  command aws "${AWS_ARGS[@]}" "$@"
+  command aws ${AWS_ARGS[@]+"${AWS_ARGS[@]}"} "$@"
 }
 
 resolve_public_zone() {
   if [[ -n "$HOSTED_ZONE_ID" ]]; then
     [[ "$HOSTED_ZONE_ID" =~ ^Z[A-Z0-9]+$ ]] || die "Invalid hosted zone ID: $HOSTED_ZONE_ID"
+    local zone_name private
+    zone_name="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Name' --output text)"
+    private="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Config.PrivateZone' --output text)"
+    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "$(lowercase "$private")" == "false" ]] \
+      || die "Hosted zone $HOSTED_ZONE_ID is not the public zone for $BASE_DOMAIN."
     return
   fi
 
@@ -170,7 +177,7 @@ resolve_public_zone() {
 
 record_fqdns() {
   local label
-  for label in "${RECORD_LABELS[@]}"; do
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do
     printf '%s.%s.%s\n' "$label" "$PREFIX" "$BASE_DOMAIN"
   done
   if [[ "${#RECORD_FQDNS[@]}" -gt 0 ]]; then
@@ -209,7 +216,6 @@ sync_route53() {
     if "$DRY_RUN"; then
       log "  dry-run: no change submitted"
     else
-      "$CONFIRM" || die "Route53 changes require --yes."
       aws_cli route53 change-resource-record-sets \
         --hosted-zone-id "$HOSTED_ZONE_ID" \
         --change-batch "$desired" >/dev/null
@@ -311,7 +317,7 @@ main() {
       --tls-insecure-skip-verify) TLS_INSECURE_SKIP_VERIFY=true; shift ;;
       --defer-reload) DEFER_RELOAD=true; shift ;;
       --profile) require_value "$@"; AWS_PROFILE="$2"; shift 2 ;;
-      --yes) CONFIRM=true; shift ;;
+      --yes) shift ;;
       --dry-run) DRY_RUN=true; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "Unknown option: $1 (try --help)" ;;
@@ -320,7 +326,7 @@ main() {
 
   [[ -n "$BASE_DOMAIN" ]] || die "--base-domain is required."
   BASE_DOMAIN="$(normalize_domain "$BASE_DOMAIN")"
-  PREFIX="${PREFIX,,}"
+  PREFIX="$(lowercase "$PREFIX")"
   validate_domain "$BASE_DOMAIN"
   if [[ "${#RECORD_FQDNS[@]}" -eq 0 ]]; then
     [[ -n "$PREFIX" ]] || die "--prefix is required unless --fqdn is supplied."
@@ -333,7 +339,7 @@ main() {
     RECORD_LABELS=("${DEFAULT_RECORD_LABELS[@]}")
   fi
   local label
-  for label in "${RECORD_LABELS[@]}"; do validate_label "$label"; done
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do validate_label "$label"; done
   local index
   for index in "${!RECORD_FQDNS[@]}"; do
     RECORD_FQDNS[$index]="$(normalize_domain "${RECORD_FQDNS[$index]}")"

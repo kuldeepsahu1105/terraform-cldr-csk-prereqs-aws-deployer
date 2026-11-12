@@ -7,9 +7,8 @@
 #   caddy    Generate ten per-service snippets, then validate/reload Caddy once.
 #   all      Run Route53 synchronization followed by Caddy generation.
 #
-# `DS` means Data Services, not DNSSEC. Start with --dry-run; add --yes only for
-# reviewed Route53 writes. Every caddy/all run requires all ten SERVICE=HOSTNAME
-# target mappings.
+# `DS` means Data Services, not DNSSEC. Start with --dry-run to review changes.
+# Every caddy/all run requires all ten SERVICE=HOSTNAME target mappings.
 set -euo pipefail
 
 MODE=""
@@ -65,7 +64,7 @@ Options:
   --tls-insecure-skip-verify
                             Explicitly disable upstream TLS verification
   --profile PROFILE         AWS CLI named profile; normal resolution is default
-  --yes                     Authorize Route53 writes
+  --yes                     Accepted for backward compatibility; no effect
   --dry-run                 Preview without writes or Caddy reload
   -h, --help                Show this help
 
@@ -91,13 +90,13 @@ Examples:
     --target cos=cos.internal.example.com \
     --target csa=csa.internal.example.com \
     --target csm=csm.internal.example.com \
-    --target cwo=cwo.internal.example.com \
-    --yes
+    --target cwo=cwo.internal.example.com
 
 Safety:
   Dry-run performs AWS reads but makes no Route53 changes, file writes, or
-  reloads. Route53 writes require --yes. A custom --out-dir only generates ten
-  snippets. Live generation validates the imported Caddy configuration once,
+  reloads. Without --dry-run, Route53 writes need no additional confirmation.
+  A custom --out-dir only generates ten snippets. Live generation validates the
+  imported Caddy configuration once,
   then runs one systemctl reload so every generated route takes effect together.
   AWS credentials use normal CLI environment, config, SSO, role, or web-identity
   resolution. TLS verification is enabled by default;

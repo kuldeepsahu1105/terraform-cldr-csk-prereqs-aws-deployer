@@ -174,12 +174,24 @@ resource "aws_iam_role_policy" "bastion_route53_read" {
     Version = "2012-10-17"
     Statement = concat([{
       Effect   = "Allow"
-      Action   = ["route53:ListHostedZonesByName"]
+      Action   = ["route53:ListHostedZones", "route53:ListHostedZonesByName"]
       Resource = "*"
       }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
       Effect   = "Allow"
-      Action   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets"]
+      Action   = ["route53:GetHostedZone", "route53:ListResourceRecordSets"]
       Resource = var.route53_hosted_zone_arns
+      }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
+      Effect   = "Allow"
+      Action   = ["route53:ChangeResourceRecordSets"]
+      Resource = var.route53_hosted_zone_arns
+      Condition = {
+        "ForAllValues:StringEquals" = {
+          "route53:ChangeResourceRecordSetsActions" = ["CREATE", "UPSERT"]
+        }
+        Null = {
+          "route53:ChangeResourceRecordSetsActions" = "false"
+        }
+      }
     }])
   })
 }

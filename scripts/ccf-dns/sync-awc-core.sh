@@ -7,7 +7,7 @@
 #   caddy    Generate one awc.caddyfile for the supplied internal target.
 #   all      Run both operations.
 #
-# Start with `all ... --dry-run`; add --yes only for the reviewed Route53 run.
+# Start with `all ... --dry-run` to review changes before writing.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,12 +50,12 @@ Examples:
     --base-domain example.com \
     --prefix awc \
     --bastion-ip 192.0.2.10 \
-    --target awc.internal.example.com \
-    --yes
+    --target awc.internal.example.com
 
 Safety:
   Dry-run performs AWS reads but makes no Route53 changes, file writes, or
-  reloads. Route53 writes require --yes. A custom --out-dir only generates
+  reloads. Without --dry-run, Route53 writes need no additional confirmation.
+  A custom --out-dir only generates
   awc.caddyfile; the live directory validates the main config and runs one
   systemctl reload so the generated routes take effect.
   TLS verification is enabled by default. --tls-insecure-skip-verify permits

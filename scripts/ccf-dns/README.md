@@ -13,9 +13,9 @@ Choose exactly one lifecycle owner for each hosted zone and record:
   Terraform. Import existing resources into Terraform before switching owners.
 
 The scripts reuse a unique exact-match zone. If duplicate same-name zones
-exist, provide the intended zone ID explicitly. The record sync scripts trust
-an explicitly supplied zone ID without checking its name or public/private
-type; verify it before applying changes. `create-hosted-zones.sh` requires
+exist, provide the intended zone ID explicitly. The record sync scripts verify
+an explicitly supplied zone's name and public/private type.
+`create-hosted-zones.sh` requires
 `--yes` before any creation or delegation write.
 
 ## Credentials and requirements
@@ -25,15 +25,17 @@ config/credentials files, IAM roles, IAM Identity Center (SSO), or web identity.
 No script accepts or stores access keys. Use `aws sso login --profile NAME`
 before passing `--profile NAME` when applicable.
 
-Required tools: Bash 4.4+, AWS CLI v2, and `jq`. Caddy generation that targets
-the live directory also requires `caddy`, `systemctl`, permission to write the
-snippet, and permission to reload the service.
+Required tools: Bash 4.4+, AWS CLI v2, and `jq`. The public and private record
+sync scripts also support macOS system Bash 3.2; other toolkit scripts still
+require Bash 4.4+. Caddy generation that targets the live directory also
+requires `caddy`, `systemctl`, permission to write the snippet, and permission
+to reload the service.
 
 Minimum AWS APIs:
 
 - Zone creation: `route53:ListHostedZonesByName`, `route53:GetHostedZone`,
   `route53:CreateHostedZone`, `route53:ChangeResourceRecordSets`.
-- Public record sync: `route53:ListResourceRecordSets` and
+- Public record sync: `route53:GetHostedZone`, `route53:ListResourceRecordSets` and
   `route53:ChangeResourceRecordSets` for writes. Zone discovery additionally
   needs `route53:ListHostedZonesByName` unless a zone ID is supplied.
 - Private record sync: the same Route53 permissions, plus
@@ -43,9 +45,10 @@ Minimum AWS APIs:
 Scope IAM permissions to the intended hosted zones where AWS supports resource
 level permissions. Run `aws sts get-caller-identity` first and verify the
 account/profile before allowing writes.
-The optional bastion SSM role grants `route53:ListHostedZonesByName` for zone
-discovery and record read/write access to the configured public and private
-zones. Other zones need separate authorization. NLB discovery also needs
+The optional bastion SSM role grants `route53:ListHostedZones` and
+`route53:ListHostedZonesByName` for zone discovery and record read access plus
+CREATE/UPSERT access to the configured public and private zones, not DELETE.
+Other zones need separate authorization. NLB discovery also needs
 ELBv2 permissions unless the NLB hosted-zone ID is supplied.
 When Terraform does not create a zone, its role policy uses the corresponding
 `existing_public_hosted_zone_id` or `existing_private_hosted_zone_id`. Replace
@@ -68,8 +71,8 @@ reload Caddy. The public and private CCF sync scripts print a final summary of
 the desired records or Caddy routes, including during dry runs. Like the
 `ccf_dns_prv.sh` and `ccf_dns_pub.sh` scripts, their default CCF record list is
 app, api, hub, grafana, prometheus, eks-proxy, tekton, agent, and storybook.
-Unlike those scripts, the sync scripts take deployment values as parameters,
-require `--yes` for DNS changes, and verify upstream TLS by default; use
+Unlike those scripts, the sync scripts take deployment values as parameters
+and verify upstream TLS by default; use
 `--tls-insecure-skip-verify` only when explicitly necessary.
 
 ## Where to run each step
@@ -189,7 +192,10 @@ scripts/ccf-dns/sync-private-records.sh \
   --dry-run
 ```
 
-For a live write, add `--yes`. The default Caddy output directory is
+Record sync scripts submit changes without a confirmation flag when
+`--dry-run` is omitted; review a dry-run first. They still accept `--yes` for
+backward compatibility. The zone creation script separately requires `--yes`.
+The default Caddy output directory is
 `/etc/caddy/Caddyfile.d`; when writing there, the script validates the main
 configuration before `systemctl reload caddy`. Set these documented environment
 variables only when the installation differs:
