@@ -105,7 +105,7 @@ test "$bucket_resource_in_object" -eq 0 && test "$object_resource_in_object" -eq
   exit 1
 }
 
-grep -q 'Action[[:space:]]*=[[:space:]]*\["route53:GetHostedZone"\]' modules/bastion/main.tf || {
+grep -q 'Action[[:space:]]*=[[:space:]]*\["route53:GetHostedZone"' modules/bastion/main.tf || {
   printf 'The bastion Route 53 policy must grant GetHostedZone\n' >&2
   exit 1
 }

@@ -13,8 +13,10 @@ Choose exactly one lifecycle owner for each hosted zone and record:
   Terraform. Import existing resources into Terraform before switching owners.
 
 The scripts reuse a unique exact-match zone. If duplicate same-name zones
-exist, provide the intended zone ID explicitly. `create-hosted-zones.sh`
-requires `--yes` before any creation or delegation write.
+exist, provide the intended zone ID explicitly. The record sync scripts trust
+an explicitly supplied zone ID without checking its name or public/private
+type; verify it before applying changes. `create-hosted-zones.sh` requires
+`--yes` before any creation or delegation write.
 
 ## Credentials and requirements
 
@@ -31,15 +33,25 @@ Minimum AWS APIs:
 
 - Zone creation: `route53:ListHostedZonesByName`, `route53:GetHostedZone`,
   `route53:CreateHostedZone`, `route53:ChangeResourceRecordSets`.
-- Public record sync: `route53:ListHostedZonesByName`,
-  `route53:GetHostedZone`, `route53:ListResourceRecordSets`,
-  `route53:ChangeResourceRecordSets`.
-- Private record sync: the same Route53 read/write APIs plus
-  `elasticloadbalancing:DescribeLoadBalancers`.
+- Public record sync: `route53:ListResourceRecordSets` and
+  `route53:ChangeResourceRecordSets` for writes. Zone discovery additionally
+  needs `route53:ListHostedZonesByName` unless a zone ID is supplied.
+- Private record sync: the same Route53 permissions, plus
+  `elasticloadbalancing:DescribeLoadBalancers` unless the NLB hosted-zone ID
+  is supplied.
 
 Scope IAM permissions to the intended hosted zones where AWS supports resource
 level permissions. Run `aws sts get-caller-identity` first and verify the
 account/profile before allowing writes.
+The optional bastion SSM role grants `route53:ListHostedZonesByName` for zone
+discovery and record read/write access to the configured public and private
+zones. Other zones need separate authorization. NLB discovery also needs
+ELBv2 permissions unless the NLB hosted-zone ID is supplied.
+When Terraform does not create a zone, its role policy uses the corresponding
+`existing_public_hosted_zone_id` or `existing_private_hosted_zone_id`. Replace
+the default placeholder with the actual existing zone ID to grant access; an
+empty ID grants no record access for that zone. Terraform does not import or
+modify the existing zone through this policy.
 
 ## Execution order
 
@@ -52,7 +64,13 @@ account/profile before allowing writes.
 6. Verify public DNS, upstream reachability, and Caddy logs.
 
 Dry runs still query AWS but never submit Route53 changes, write Caddy files, or
-reload Caddy.
+reload Caddy. The public and private CCF sync scripts print a final summary of
+the desired records or Caddy routes, including during dry runs. Like the
+`ccf_dns_prv.sh` and `ccf_dns_pub.sh` scripts, their default CCF record list is
+app, api, hub, grafana, prometheus, eks-proxy, tekton, agent, and storybook.
+Unlike those scripts, the sync scripts take deployment values as parameters,
+require `--yes` for DNS changes, and verify upstream TLS by default; use
+`--tls-insecure-skip-verify` only when explicitly necessary.
 
 ## Where to run each step
 

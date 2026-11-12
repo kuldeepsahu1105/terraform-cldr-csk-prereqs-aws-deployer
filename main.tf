@@ -3,6 +3,10 @@ locals {
   public_subnets      = values(module.network.public_subnets)
   private_subnets     = values(module.network.private_subnets)
   s3_bucket_full_name = var.s3_bucket_name != "" ? lower("${var.prefix}-${var.s3_bucket_name}") : ""
+  bastion_route53_hosted_zone_arns = compact([
+    var.create_public_hosted_zone ? module.dns.public_zone_arn : var.existing_public_hosted_zone_id != "" ? "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}" : "",
+    var.create_private_hosted_zone ? module.dns.private_zone_arn : var.existing_private_hosted_zone_id != "" ? "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}" : "",
+  ])
 }
 
 module "network" {
@@ -73,13 +77,10 @@ module "efs" {
 module "bastion" {
   source = "./modules/bastion"
 
-  prefix      = var.prefix
-  aws_region  = var.aws_region
-  common_tags = local.common_tags
-  route53_hosted_zone_arns = compact([
-    var.create_public_hosted_zone ? module.dns.public_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_public_hosted_zone_id}",
-    var.create_private_hosted_zone ? module.dns.private_zone_arn : "arn:aws:route53:::hostedzone/${var.existing_private_hosted_zone_id}",
-  ])
+  prefix                          = var.prefix
+  aws_region                      = var.aws_region
+  common_tags                     = local.common_tags
+  route53_hosted_zone_arns        = local.bastion_route53_hosted_zone_arns
   vpc_id                          = module.network.vpc_id
   public_subnet_id                = try(module.network.public_subnets["0"].id, "")
   intra_cluster_security_group_id = module.network.intra_cluster_security_group_id

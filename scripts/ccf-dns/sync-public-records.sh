@@ -55,7 +55,7 @@ Required by mode:
   all:     --bastion-ip IPv4 --nlb-dns HOSTNAME
 
 Options:
-  --hosted-zone-id ID       Select the public zone if duplicates exist
+  --hosted-zone-id ID       Use this public zone ID without discovery
   --record LABEL            Service label; repeat to replace the default list
   --fqdn FQDN               Full record name; repeat for nested/AWC service names
   --ttl SECONDS             Public A-record TTL (default: 300)
@@ -151,11 +151,6 @@ aws_cli() {
 resolve_public_zone() {
   if [[ -n "$HOSTED_ZONE_ID" ]]; then
     [[ "$HOSTED_ZONE_ID" =~ ^Z[A-Z0-9]+$ ]] || die "Invalid hosted zone ID: $HOSTED_ZONE_ID"
-    local zone_name private
-    zone_name="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Name' --output text)"
-    private="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Config.PrivateZone' --output text)"
-    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "${private,,}" == "false" ]] \
-      || die "Hosted zone $HOSTED_ZONE_ID is not the public zone for $BASE_DOMAIN."
     return
   fi
 
@@ -220,6 +215,16 @@ sync_route53() {
         --change-batch "$desired" >/dev/null
     fi
   done < <(record_fqdns)
+
+  if "$DRY_RUN"; then
+    printf '\nPlanned Route53 summary (dry-run; no changes applied)\n'
+  else
+    printf '\nRoute53 provisioning summary\n'
+  fi
+  printf 'Zone: public %s (%s)\nTarget: A -> %s TTL %s\n' "$BASE_DOMAIN" "$HOSTED_ZONE_ID" "$BASTION_IP" "$TTL"
+  while IFS= read -r fqdn; do
+    printf '  %s  A %s\n' "$fqdn" "$BASTION_IP"
+  done < <(record_fqdns)
 }
 
 write_caddy_block() {
@@ -248,27 +253,37 @@ generate_caddyfile() {
   local file="${CADDY_OUT_DIR%/}/${CADDY_FILE_NAME}"
   if "$DRY_RUN"; then
     log "[DRY-RUN] would write ${file}"
-    return
+  else
+    mkdir -p "$CADDY_OUT_DIR"
+    local temporary
+    temporary="$(mktemp "${CADDY_OUT_DIR%/}/.${CADDY_FILE_NAME}.XXXXXX")"
+    trap 'rm -f "$temporary"' RETURN
+    local fqdn
+    while IFS= read -r fqdn; do
+      write_caddy_block "$fqdn" >> "$temporary"
+    done < <(record_fqdns)
+    chmod 0644 "$temporary"
+    mv "$temporary" "$file"
+    trap - RETURN
+    log "Wrote ${file}."
+
+    if [[ "${CADDY_OUT_DIR%/}" == "${CCF_CADDY_LIVE_DIR:-/etc/caddy/Caddyfile.d}" ]] && ! "$DEFER_RELOAD"; then
+      # shellcheck source=lib/caddy-reload.sh
+      source "${SCRIPT_DIR}/lib/caddy-reload.sh"
+      reload_caddy "$CADDY_MAIN_CONFIG" "$CADDY_SERVICE"
+    fi
   fi
 
-  mkdir -p "$CADDY_OUT_DIR"
-  local temporary
-  temporary="$(mktemp "${CADDY_OUT_DIR%/}/.${CADDY_FILE_NAME}.XXXXXX")"
-  trap 'rm -f "$temporary"' RETURN
+  if "$DRY_RUN"; then
+    printf '\nPlanned Caddy summary (dry-run; no changes applied)\n'
+  else
+    printf '\nCaddy provisioning summary\n'
+  fi
+  printf 'File: %s\nTarget: reverse_proxy -> https://%s:443\n' "$file" "$NLB_DNS"
   local fqdn
   while IFS= read -r fqdn; do
-    write_caddy_block "$fqdn" >> "$temporary"
+    printf '  %s  https://%s:443\n' "$fqdn" "$NLB_DNS"
   done < <(record_fqdns)
-  chmod 0644 "$temporary"
-  mv "$temporary" "$file"
-  trap - RETURN
-  log "Wrote ${file}."
-
-  if [[ "${CADDY_OUT_DIR%/}" == "${CCF_CADDY_LIVE_DIR:-/etc/caddy/Caddyfile.d}" ]] && ! "$DEFER_RELOAD"; then
-    # shellcheck source=lib/caddy-reload.sh
-    source "${SCRIPT_DIR}/lib/caddy-reload.sh"
-    reload_caddy "$CADDY_MAIN_CONFIG" "$CADDY_SERVICE"
-  fi
 }
 
 main() {

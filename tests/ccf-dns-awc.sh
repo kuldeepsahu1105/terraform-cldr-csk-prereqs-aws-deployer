@@ -5,6 +5,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 core="${repo_root}/scripts/ccf-dns/sync-awc-core.sh"
 ds="${repo_root}/scripts/ccf-dns/sync-awc-data-services.sh"
 private="${repo_root}/scripts/ccf-dns/sync-private-records.sh"
+public="${repo_root}/scripts/ccf-dns/sync-public-records.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -56,6 +57,28 @@ chmod +x "${bin}/aws" "${bin}/caddy" "${bin}/systemctl"
 
 export PATH="${bin}:${PATH}"
 export CALLS="$calls"
+
+export AWS_RECORD_STATE=create
+: > "$calls"
+bash "$private" --base-domain example.com --prefix ccf --region us-east-1 \
+  --nlb-dns internal.example.com --private-zone-id ZPRIVATE \
+  --nlb-hosted-zone-id ZNLB --dry-run > "${tmp}/private-summary"
+grep -q 'Planned provisioning summary' "${tmp}/private-summary"
+test "$(grep -c '^  .*\.ccf\.example\.com  A ALIAS -> internal.example.com$' "${tmp}/private-summary")" -eq 9
+test "$(grep -c '^aws route53 list-resource-record-sets ' "$calls")" -eq 9
+! grep -qE 'get-hosted-zone|list-hosted-zones|describe-load-balancers|change-resource-record-sets' "$calls"
+
+: > "$calls"
+bash "$public" all --base-domain example.com --prefix ccf \
+  --bastion-ip 192.0.2.10 --nlb-dns internal.example.com \
+  --hosted-zone-id ZPUBLIC --out-dir "${tmp}/dry-run" --dry-run > "${tmp}/public-summary"
+grep -q 'Planned Route53 summary' "${tmp}/public-summary"
+grep -q 'Planned Caddy summary' "${tmp}/public-summary"
+test "$(grep -c '^  .*\.ccf\.example\.com  A 192.0.2.10$' "${tmp}/public-summary")" -eq 9
+test "$(grep -c '^  .*\.ccf\.example\.com  https://internal.example.com:443$' "${tmp}/public-summary")" -eq 9
+test "$(grep -c '^aws route53 list-resource-record-sets ' "$calls")" -eq 9
+! grep -qE 'get-hosted-zone|list-hosted-zones|change-resource-record-sets' "$calls"
+test ! -e "${tmp}/dry-run"
 
 targets=()
 services=(cai cde cdf cdv cdx cle cos csa csm cwo)

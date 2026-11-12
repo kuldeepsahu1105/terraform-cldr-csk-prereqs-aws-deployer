@@ -45,6 +45,14 @@ run "root_defaults_and_optional_outputs" {
   }
 
   assert {
+    condition = toset(local.bastion_route53_hosted_zone_arns) == toset([
+      "arn:aws:route53:::hostedzone/ZREPLACEPUBLICHOSTEDZONEIDHERE",
+      "arn:aws:route53:::hostedzone/ZREPLACEPRIVATEHOSTEDZONEIDHERE",
+    ])
+    error_message = "Reuse mode must retain the existing zone ID placeholders in bastion policy scope."
+  }
+
+  assert {
     condition     = output.csk_prereqs_json_file == "" && output.cost_report_file == ""
     error_message = "Disabled generated artifacts must retain empty-string path outputs."
   }
@@ -57,6 +65,45 @@ run "root_defaults_and_optional_outputs" {
   assert {
     condition     = var.bastion_ssh_private_key_file == null
     error_message = "The default bastion SSH private key path must remain null-safe under Terraform 1.9."
+  }
+}
+
+run "bastion_reuses_existing_route53_zone_ids" {
+  command = plan
+
+  variables {
+    prefix                          = "test"
+    aws_region                      = "us-east-1"
+    create_public_subnet            = true
+    create_bastion                  = true
+    bastion_ssm_only                = true
+    create_public_hosted_zone       = false
+    create_private_hosted_zone      = false
+    create_parent_ns_delegation     = false
+    existing_public_hosted_zone_id  = "ZPUBLIC123"
+    existing_private_hosted_zone_id = "ZPRIVATE456"
+    write_csk_prereqs_json          = false
+    write_cost_report               = false
+  }
+
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = {
+      names = ["us-east-1a"]
+    }
+  }
+
+  assert {
+    condition = toset(local.bastion_route53_hosted_zone_arns) == toset([
+      "arn:aws:route53:::hostedzone/ZPUBLIC123",
+      "arn:aws:route53:::hostedzone/ZPRIVATE456",
+    ])
+    error_message = "Bastion IAM permissions must use the explicitly supplied existing zone IDs."
+  }
+
+  assert {
+    condition     = output.route53_public_zone == null && output.route53_private_zone == null
+    error_message = "Reuse mode must not create Terraform-managed hosted zones."
   }
 }
 

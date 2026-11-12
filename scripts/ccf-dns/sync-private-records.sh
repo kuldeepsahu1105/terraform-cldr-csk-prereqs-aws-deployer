@@ -41,7 +41,7 @@ Required:
   --nlb-dns HOSTNAME         Exact NLB DNS name
 
 Options:
-  --private-zone-id ID       Select the private zone if duplicates exist
+  --private-zone-id ID       Use this private zone ID without discovery
   --nlb-hosted-zone-id ID    Avoid ELBv2 discovery when already known
   --record LABEL             Service label; repeat to replace the default list
   --fqdn FQDN                Full record name; repeat for nested/AWC aliases
@@ -109,11 +109,6 @@ aws_cli() {
 resolve_private_zone() {
   if [[ -n "$PRIVATE_HOSTED_ZONE_ID" ]]; then
     [[ "$PRIVATE_HOSTED_ZONE_ID" =~ ^Z[A-Z0-9]+$ ]] || die "Invalid hosted zone ID: $PRIVATE_HOSTED_ZONE_ID"
-    local zone_name private
-    zone_name="$(aws_cli route53 get-hosted-zone --id "$PRIVATE_HOSTED_ZONE_ID" --query 'HostedZone.Name' --output text)"
-    private="$(aws_cli route53 get-hosted-zone --id "$PRIVATE_HOSTED_ZONE_ID" --query 'HostedZone.Config.PrivateZone' --output text)"
-    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "${private,,}" == "true" ]] \
-      || die "Hosted zone $PRIVATE_HOSTED_ZONE_ID is not the private zone for $BASE_DOMAIN."
     return
   fi
 
@@ -235,6 +230,16 @@ main() {
         --hosted-zone-id "$PRIVATE_HOSTED_ZONE_ID" \
         --change-batch "$desired" >/dev/null
     fi
+  done < <(record_fqdns)
+
+  if "$DRY_RUN"; then
+    printf '\nPlanned provisioning summary (dry-run; no changes applied)\n'
+  else
+    printf '\nProvisioning summary\n'
+  fi
+  printf 'Zone: private %s (%s)\nTarget: ALIAS -> %s\n' "$BASE_DOMAIN" "$PRIVATE_HOSTED_ZONE_ID" "$NLB_DNS"
+  while IFS= read -r fqdn; do
+    printf '  %s  A ALIAS -> %s\n' "$fqdn" "$NLB_DNS"
   done < <(record_fqdns)
 }
 

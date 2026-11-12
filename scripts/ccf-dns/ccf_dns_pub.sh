@@ -25,7 +25,7 @@
 #   ./ccf_dns_pub.sh all --dry-run        # preview both and print summary
 #
 # Requires: aws cli (configured), jq   [jq only needed for route53 mode]
-# Live Caddy writes also require caddy, systemctl and sibling caddy_reload.sh.
+# Live Caddy writes also require caddy and systemctl.
 #
 set -euo pipefail
 
@@ -69,6 +69,15 @@ die()  { echo "ERROR: $*" >&2; exit 1; }
 
 require_bin() {
   command -v "$1" >/dev/null 2>&1 || die "'$1' is required but not installed."
+}
+
+reload_caddy() {
+  log "Validating /etc/caddy/Caddyfile (including imported configuration)..."
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+    || die "Caddy configuration validation failed; Caddy was not reloaded."
+  log "Reloading Caddy..."
+  systemctl reload caddy \
+    || die "Caddy reload failed; generated configuration remains on disk."
 }
 
 resolve_hosted_zone_id() {
@@ -278,7 +287,6 @@ done
 RELOAD_CADDY="false"
 if [[ "$MODE" == "caddy" || "$MODE" == "all" ]]; then
   if [[ "$DRY_RUN" != "true" && "${CADDY_OUT_DIR%/}" == "/etc/caddy/Caddyfile.d" ]]; then
-    source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/caddy_reload.sh"
     require_bin caddy
     require_bin systemctl
     RELOAD_CADDY="true"
