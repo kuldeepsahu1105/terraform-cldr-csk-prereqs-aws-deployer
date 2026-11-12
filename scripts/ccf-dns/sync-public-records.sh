@@ -117,9 +117,12 @@ require_value() {
   [[ $# -ge 2 && -n "$2" ]] || die "$1 requires a value."
 }
 
+lowercase() {
+  printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z'
+}
+
 normalize_domain() {
-  local value="${1%.}"
-  printf '%s' "${value,,}"
+  lowercase "${1%.}"
 }
 
 validate_domain() {
@@ -145,7 +148,7 @@ validate_ipv4() {
 
 AWS_ARGS=()
 aws_cli() {
-  command aws "${AWS_ARGS[@]}" "$@"
+  command aws ${AWS_ARGS[@]+"${AWS_ARGS[@]}"} "$@"
 }
 
 resolve_public_zone() {
@@ -154,7 +157,7 @@ resolve_public_zone() {
     local zone_name private
     zone_name="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Name' --output text)"
     private="$(aws_cli route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'HostedZone.Config.PrivateZone' --output text)"
-    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "${private,,}" == "false" ]] \
+    [[ "$(normalize_domain "$zone_name")" == "$BASE_DOMAIN" && "$(lowercase "$private")" == "false" ]] \
       || die "Hosted zone $HOSTED_ZONE_ID is not the public zone for $BASE_DOMAIN."
     return
   fi
@@ -175,7 +178,7 @@ resolve_public_zone() {
 
 record_fqdns() {
   local label
-  for label in "${RECORD_LABELS[@]}"; do
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do
     printf '%s.%s.%s\n' "$label" "$PREFIX" "$BASE_DOMAIN"
   done
   if [[ "${#RECORD_FQDNS[@]}" -gt 0 ]]; then
@@ -305,7 +308,7 @@ main() {
 
   [[ -n "$BASE_DOMAIN" ]] || die "--base-domain is required."
   BASE_DOMAIN="$(normalize_domain "$BASE_DOMAIN")"
-  PREFIX="${PREFIX,,}"
+  PREFIX="$(lowercase "$PREFIX")"
   validate_domain "$BASE_DOMAIN"
   if [[ "${#RECORD_FQDNS[@]}" -eq 0 ]]; then
     [[ -n "$PREFIX" ]] || die "--prefix is required unless --fqdn is supplied."
@@ -318,7 +321,7 @@ main() {
     RECORD_LABELS=("${DEFAULT_RECORD_LABELS[@]}")
   fi
   local label
-  for label in "${RECORD_LABELS[@]}"; do validate_label "$label"; done
+  for label in ${RECORD_LABELS[@]+"${RECORD_LABELS[@]}"}; do validate_label "$label"; done
   local index
   for index in "${!RECORD_FQDNS[@]}"; do
     RECORD_FQDNS[$index]="$(normalize_domain "${RECORD_FQDNS[$index]}")"

@@ -172,11 +172,31 @@ resource "aws_iam_role_policy" "bastion_route53_read" {
   role = aws_iam_role.bastion_ssm[0].id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["route53:GetHostedZone"]
-      Resource = var.route53_hosted_zone_arns
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["route53:GetHostedZone"]
+        Resource = var.route53_hosted_zone_arns
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["route53:ListHostedZones"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["route53:ChangeResourceRecordSets"]
+        Resource = var.route53_hosted_zone_arns
+        Condition = {
+          "ForAllValues:StringEquals" = {
+            "route53:ChangeResourceRecordSetsActions" = ["CREATE", "UPSERT"]
+          }
+          Null = {
+            "route53:ChangeResourceRecordSetsActions" = "false"
+          }
+        }
+      }
+    ]
   })
 }
 

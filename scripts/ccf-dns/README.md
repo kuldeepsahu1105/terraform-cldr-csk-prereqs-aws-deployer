@@ -23,9 +23,11 @@ config/credentials files, IAM roles, IAM Identity Center (SSO), or web identity.
 No script accepts or stores access keys. Use `aws sso login --profile NAME`
 before passing `--profile NAME` when applicable.
 
-Required tools: Bash 4.4+, AWS CLI v2, and `jq`. Caddy generation that targets
-the live directory also requires `caddy`, `systemctl`, permission to write the
-snippet, and permission to reload the service.
+Required tools: Bash 4.4+, AWS CLI v2, and `jq`. The public and private record
+sync scripts also support macOS system Bash 3.2; other toolkit scripts still
+require Bash 4.4+. Caddy generation that targets the live directory also
+requires `caddy`, `systemctl`, permission to write the snippet, and permission
+to reload the service.
 
 Minimum AWS APIs:
 

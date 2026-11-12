@@ -56,7 +56,27 @@ run "prereqs_bastion_name_and_supporting_identities" {
   }
 
   assert {
-    condition     = strcontains(aws_iam_role_policy.bastion_route53_read[0].policy, "route53:GetHostedZone") && strcontains(aws_iam_role_policy.bastion_route53_read[0].policy, "arn:aws:route53:::hostedzone/Z0123456789")
-    error_message = "The bastion Route 53 read policy must grant GetHostedZone only for configured hosted zones."
+    condition = (
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement) == 3 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Effect == "Allow" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action[0] == "route53:GetHostedZone" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Resource) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Resource[0] == "arn:aws:route53:::hostedzone/Z0123456789" &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[1].Effect == "Allow" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[1].Action) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[1].Action[0] == "route53:ListHostedZones" &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[1].Resource == "*" &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Effect == "Allow" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Action) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Action[0] == "route53:ChangeResourceRecordSets" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Resource) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Resource[0] == "arn:aws:route53:::hostedzone/Z0123456789" &&
+      length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Condition["ForAllValues:StringEquals"]["route53:ChangeResourceRecordSetsActions"]) == 2 &&
+      contains(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Condition["ForAllValues:StringEquals"]["route53:ChangeResourceRecordSetsActions"], "CREATE") &&
+      contains(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Condition["ForAllValues:StringEquals"]["route53:ChangeResourceRecordSetsActions"], "UPSERT") &&
+      jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[2].Condition.Null["route53:ChangeResourceRecordSetsActions"] == "false"
+    )
+    error_message = "The bastion Route 53 policy must scope reads and CREATE/UPSERT changes to configured zones, and grant only ListHostedZones on all resources."
   }
 }
