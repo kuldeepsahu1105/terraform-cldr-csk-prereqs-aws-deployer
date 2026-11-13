@@ -87,6 +87,7 @@ module "bastion" {
   root_path                       = path.root
   create_bastion                  = var.create_bastion
   bastion_instance_type           = var.bastion_instance_type
+  bastion_use_eip                 = var.bastion_use_eip
   bastion_image_name              = var.bastion_image_name
   bastion_image_owner             = var.bastion_image_owner
   bastion_ssh_private_key_file    = var.bastion_ssh_private_key_file

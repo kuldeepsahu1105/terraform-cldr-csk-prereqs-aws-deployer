@@ -559,6 +559,8 @@ terraform output -json private_subnets
 ## Bastion host
 
 When `create_bastion = true`, Terraform launches Ubuntu 24.04 in the first public subnet, bootstraps CSK/CCF tooling via cloud-init, and waits for readiness (AWS CLI v2 check).
+By default, the bastion receives a dedicated Elastic IP for a stable public address; set `bastion_use_eip = false` to use the instance's automatically assigned address instead.
+Enabling this for an existing bastion changes its public IP and can interrupt SSH and DNS until references are updated. Disabling an existing EIP may leave the instance without a public IP; review the plan and restore connectivity before removing it.
 
 ### Connect
 
@@ -859,6 +861,7 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 |---|---|---|
 | `create_bastion` | `false` | Launch jump host (requires public subnet) |
 | `bastion_instance_type` | `t3.medium` | EC2 type |
+| `bastion_use_eip` | `true` | Associate a dedicated Elastic IP with the bastion |
 | `bastion_enable_ssm` | `true` | Session Manager |
 | `bastion_ssm_only` | `false` | No SSH ingress |
 | `bastion_ssh_allowed_cidrs` | `[]` | SSH/HTTPS sources; empty = open world |

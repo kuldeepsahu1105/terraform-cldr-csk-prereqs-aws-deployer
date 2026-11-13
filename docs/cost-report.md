@@ -94,8 +94,10 @@ NAT and IPv4 quantities are resource counts multiplied by elapsed hours.
 EBS and storage quantities are GB multiplied by elapsed hours / `monthly_hours`.
 No sample 20 GB volume or single-NAT count is substituted for missing inventory.
 
-Public NAT IPv4 is counted at the NAT, not again at its associated EIP.
-Unproven standalone EIP ownership is excluded/unknown. Duplicate addresses,
+Public NAT IPv4 is counted at the NAT, not again at its associated EIP. An EIP
+linked to a managed EC2 instance by a known allocation and instance ID is
+counted at the instance when its public address is modeled. Planned or other
+unproven standalone EIP ownership remains excluded/unknown. Duplicate addresses,
 duplicate type/ID resources and inline/standalone representations of one EBS
 volume are rejected. Shared infrastructure outside this inventory is not added.
 Keep one account and region per inventory; Terraform's show format does not

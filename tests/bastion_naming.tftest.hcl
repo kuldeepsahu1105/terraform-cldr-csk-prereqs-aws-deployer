@@ -22,6 +22,7 @@ run "prereqs_bastion_name_and_supporting_identities" {
     root_path                       = "."
     create_bastion                  = true
     bastion_instance_type           = "t3.medium"
+    bastion_use_eip                 = true
     bastion_image_name              = "ubuntu-*"
     bastion_image_owner             = "099720109477"
     bastion_ssh_allowed_cidrs       = []
@@ -38,6 +39,11 @@ run "prereqs_bastion_name_and_supporting_identities" {
   assert {
     condition     = aws_instance.bastion[0].tags["Name"] == "coepse-bastion"
     error_message = "The prereqs EC2 Name must omit csk, retaining precedence over common_tags.Name."
+  }
+
+  assert {
+    condition     = length(aws_eip.bastion) == 1 && length(aws_eip_association.bastion) == 1
+    error_message = "Enabled bastions must allocate and associate an Elastic IP."
   }
 
   assert {
@@ -96,6 +102,7 @@ run "route53_discovery_without_configured_zones" {
     root_path                       = "."
     create_bastion                  = true
     bastion_instance_type           = "t3.medium"
+    bastion_use_eip                 = false
     bastion_image_name              = "ubuntu-*"
     bastion_image_owner             = "099720109477"
     bastion_ssh_allowed_cidrs       = []
@@ -112,5 +119,10 @@ run "route53_discovery_without_configured_zones" {
   assert {
     condition     = length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement) == 1 && toset(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action) == toset(["route53:ListHostedZones", "route53:ListHostedZonesByName"]) && jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Resource == "*"
     error_message = "Without configured zone IDs, grant discovery only, not record access."
+  }
+
+  assert {
+    condition     = length(aws_eip.bastion) == 0 && length(aws_eip_association.bastion) == 0
+    error_message = "Disabling bastion EIP must omit the allocation and association."
   }
 }

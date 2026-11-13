@@ -145,6 +145,29 @@ class CostReportTests(unittest.TestCase):
         self.assertEqual(self.report()["estimates"]["priced_subtotal"], "78.50")
         self.assertGreater(self.report()["coverage"]["unknown"], report["coverage"]["unknown"])
 
+    def test_ec2_eip_association_is_counted_once_when_proven(self):
+        self.resources()[0]["values"]["id"] = "i-bastion"
+        eip = {"address": "module.bastion.aws_eip.bastion[0]", "mode": "managed",
+               "type": "aws_eip", "provider_name": "registry.terraform.io/hashicorp/aws",
+               "values": {"id": "eipalloc-bastion", "public_ip": "192.0.2.10"}}
+        association = {"address": "module.bastion.aws_eip_association.bastion[0]", "mode": "managed",
+                       "type": "aws_eip_association", "provider_name": "registry.terraform.io/hashicorp/aws",
+                       "values": {"allocation_id": "eipalloc-bastion", "instance_id": "i-bastion"}}
+        self.resources().extend([eip, association])
+        report = self.report()
+        item = next(r for r in report["resources"] if r["address"] == eip["address"])
+        self.assertEqual(item["status"], "included_at_owner")
+        self.assertEqual(item["owner"], "aws_instance.bastion[0]")
+        self.assertEqual(next(r for r in report["resources"] if r["address"] == association["address"])["status"],
+                         "no_direct_charge")
+        rows = report["estimates"]["resources"]
+        self.assertEqual(sum(Decimal(r["quantity"]) for r in rows if r["component"] == "ipv4:hours"), 1488)
+
+        association["values"]["instance_id"] = "i-unknown"
+        report = self.report()
+        self.assertTrue(any(r["status"] == "unknown" for r in report["estimates"]["resources"]
+                            if r["id"].startswith(eip["address"])))
+
     def test_duplicates_and_inline_volume_overlap_rejected(self):
         duplicate = copy.deepcopy(self.resources()[0])
         self.resources().append(duplicate)

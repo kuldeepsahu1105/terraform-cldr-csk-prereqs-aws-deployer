@@ -96,7 +96,7 @@ FREE_TYPES = {
     "aws_iam_user_policy_attachment", "aws_iam_role", "aws_iam_role_policy",
     "aws_iam_role_policy_attachment", "aws_iam_instance_profile", "aws_efs_mount_target",
     "aws_s3_bucket_versioning", "aws_s3_bucket_server_side_encryption_configuration",
-    "aws_s3_bucket_public_access_block", "aws_s3_bucket_lifecycle_configuration",
+    "aws_s3_bucket_public_access_block", "aws_s3_bucket_lifecycle_configuration", "aws_eip_association",
     "aws_route53_record", "aws_acm_certificate_validation",
 }
 
@@ -441,8 +441,26 @@ def estimate(resources, catalog, config):
                 resource["status"] = "included_at_owner"
                 resource["owner"] = owners[0]["address"]
             else:
-                add(resource, "ipv4:hours", None, "EIP ownership/in-use state unproven",
-                    "standalone EIP may overlap EC2 address or use a different price dimension")
+                associations = [
+                    r for r in resources if r["type"] == "aws_eip_association" and value.get("id")
+                    and r["values"].get("allocation_id") == value["id"]
+                    and r["values"].get("instance_id")
+                ]
+                instances = [
+                    r for r in resources if r["type"] == "aws_instance" and r["id"]
+                    and len(associations) == 1
+                    and r["id"] == associations[0]["values"]["instance_id"]
+                    and (r["values"].get("associate_public_ip_address") is True
+                         or r["values"].get("public_ip"))
+                    and (not value.get("public_ip") or not r["values"].get("public_ip")
+                         or value["public_ip"] == r["values"]["public_ip"])
+                ]
+                if len(instances) == 1:
+                    resource["status"] = "included_at_owner"
+                    resource["owner"] = instances[0]["address"]
+                else:
+                    add(resource, "ipv4:hours", None, "EIP ownership/in-use state unproven",
+                        "standalone EIP may overlap EC2 address or use a different price dimension")
         elif kind == "aws_route53_zone":
             zones = supplied(resource, "account_zone_count")
             full_month = (start.day == 1 and start.hour == start.minute == start.second == start.microsecond == 0

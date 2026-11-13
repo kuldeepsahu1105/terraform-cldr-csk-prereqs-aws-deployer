@@ -94,6 +94,11 @@ output "bastion_instance_id" {
   description = "Bastion EC2 instance ID"
 }
 
+output "bastion_eip_allocation_id" {
+  value       = module.bastion.eip_allocation_id
+  description = "Bastion Elastic IP allocation ID; empty when bastion_use_eip is false or the bastion is disabled"
+}
+
 output "bastion_ssm_connect_command" {
   value       = module.bastion.ssm_connect_command
   description = "Connect to the bastion via AWS Systems Manager Session Manager"

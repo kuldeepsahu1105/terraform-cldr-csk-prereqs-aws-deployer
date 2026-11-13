@@ -183,6 +183,12 @@ variable "bastion_instance_type" {
   default     = "t3.medium"
 }
 
+variable "bastion_use_eip" {
+  type        = bool
+  description = "When true (default), allocate and associate an Elastic IP with the bastion. Set false to use the public IPv4 address assigned to the instance."
+  default     = true
+}
+
 variable "bastion_image_name" {
   type        = string
   description = "AMI name pattern, including optional wildcards, used to find the newest bastion image owned by bastion_image_owner."
