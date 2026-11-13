@@ -520,6 +520,13 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
+    sid       = "AllowListObjectsInAllBuckets"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:${data.aws_partition.current.partition}:s3:::*"]
+  }
+
+  statement {
 
     sid = "AllowBucketList"
 
@@ -529,7 +536,6 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
       "s3:DeleteBucket",
       "s3:GetBucketTagging",
       "s3:PutBucketTagging",
-      "s3:ListBucket",
       "s3:ListBucketMultipartUploads"
     ]
 
