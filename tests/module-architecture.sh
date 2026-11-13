@@ -52,12 +52,12 @@ read -r bucket_action_total bucket_action_in_bucket object_action_total object_a
     /sid = "AllowBucketList"/ { statement = "bucket" }
     /sid = "AllowObjectReadWrite"/ { statement = "object" }
 
-    /"s3:ListBucketMultipartUploads"/ {
+    /"s3:ListBucketMultipartUploads"/ && statement == "bucket" {
       bucket_action_total++
       if (statement == "bucket") bucket_action_in_bucket++
     }
 
-    /"s3:ListMultipartUploadParts"/ {
+    /"s3:\*"/ {
       object_action_total++
       if (statement == "object") object_action_in_object++
     }
@@ -91,7 +91,7 @@ test "$bucket_action_total" -eq 1 && test "$bucket_action_in_bucket" -eq 1 || {
 }
 
 test "$object_action_total" -eq 1 && test "$object_action_in_object" -eq 1 || {
-  printf 's3:ListMultipartUploadParts must appear exactly once in AllowObjectReadWrite\n' >&2
+  printf 'Full S3 object permissions must appear exactly once in AllowObjectReadWrite\n' >&2
   exit 1
 }
 

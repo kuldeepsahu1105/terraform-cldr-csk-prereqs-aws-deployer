@@ -44,11 +44,12 @@ Existing installations need a reviewed prerequisites plan/apply using the
 original provisioning identity and workspace; pulling source alone does not
 update the restricted user's IAM policy.
 
-The restricted S3 policy grants `s3:GetBucketTagging` and `s3:PutBucketTagging`
-on the stack's exact bucket ARN (not object ARNs or all buckets), allowing the
-downstream installer to read and update cost tags. It also grants `s3:ListBucket`
-on all bucket ARNs for AWC; object reads and writes remain scoped to the stack
-bucket. Existing deployments need a reviewed plan and apply to update the policy.
+The restricted S3 policy grants bucket-level Get/List permissions across buckets
+for AWC, including discovery, configuration reads, and object-name listing.
+It does not grant object reads outside the stack bucket. Full object permissions
+are scoped to the stack bucket's objects; `s3:PutBucketTagging` remains scoped to
+the stack bucket. Existing deployments need a reviewed plan and apply to update
+the policy.
 
 The restricted EC2/workload policy also allows `tag:GetResources` for tagged
 resource discovery. AWS requires `Resource: "*"` for this read action, so

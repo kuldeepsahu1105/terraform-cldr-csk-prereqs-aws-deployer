@@ -520,9 +520,48 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
   count = var.create_iam_policies ? 1 : 0
 
   statement {
-    sid       = "AllowListObjectsInAllBuckets"
-    effect    = "Allow"
-    actions   = ["s3:ListBucket"]
+    sid    = "AllowBucketDiscovery"
+    effect = "Allow"
+    actions = [
+      "s3:GetAccountPublicAccessBlock",
+      "s3:ListAllMyBuckets",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "AllowBucketRead"
+    effect = "Allow"
+    actions = [
+      "s3:GetAccelerateConfiguration",
+      "s3:GetAnalyticsConfiguration",
+      "s3:GetBucketAbac",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketLocation",
+      "s3:GetBucketLogging",
+      "s3:GetBucketMetadataTableConfiguration",
+      "s3:GetBucketNotification",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketOwnershipControls",
+      "s3:GetBucketPolicy",
+      "s3:GetBucketPolicyStatus",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketTagging",
+      "s3:GetBucketVersioning",
+      "s3:GetBucketWebsite",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetIntelligentTieringConfiguration",
+      "s3:GetInventoryConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetMetricsConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:ListBucket",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListBucketVersions",
+      "s3:ListTagsForResource",
+    ]
     resources = ["arn:${data.aws_partition.current.partition}:s3:::*"]
   }
 
@@ -550,14 +589,7 @@ data "aws_iam_policy_document" "ccf_restricted_s3" {
 
     effect = "Allow"
 
-    actions = [
-      "s3:PutObject",
-      "s3:PutObjectTagging",
-      "s3:GetObject",
-      "s3:GetObjectVersion",
-      "s3:DeleteObject",
-      "s3:ListMultipartUploadParts"
-    ]
+    actions = ["s3:*"]
 
     resources = [
       "${var.s3_bucket_arn}/*"

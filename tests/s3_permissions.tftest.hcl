@@ -9,7 +9,7 @@ provider "aws" {
 
 mock_provider "local" {}
 
-run "s3_listing_is_unrestricted_but_other_actions_remain_scoped" {
+run "bucket_reads_are_unrestricted_but_objects_are_stack_scoped" {
   command = plan
 
   module {
@@ -33,30 +33,56 @@ run "s3_listing_is_unrestricted_but_other_actions_remain_scoped" {
   assert {
     condition = anytrue([
       for statement in jsondecode(data.aws_iam_policy_document.ccf_restricted_s3[0].json).Statement :
-      try(toset(statement.Action), toset([statement.Action])) == toset(["s3:ListBucket"]) &&
-      try(toset(statement.Resource), toset([statement.Resource])) == toset(["arn:aws:s3:::*"])
+      try(toset(statement.Action), toset([statement.Action])) == toset(["s3:ListAllMyBuckets", "s3:GetAccountPublicAccessBlock"]) &&
+      try(toset(statement.Resource), toset([statement.Resource])) == toset(["*"])
     ])
-    error_message = "ListBucket must be allowed on all S3 bucket ARNs."
+    error_message = "Bucket discovery must be allowed at the account level."
+  }
+
+  assert {
+    condition = anytrue([
+      for statement in jsondecode(data.aws_iam_policy_document.ccf_restricted_s3[0].json).Statement :
+      try(toset(statement.Resource), toset([statement.Resource])) == toset(["arn:aws:s3:::*"]) &&
+      contains(try(tolist(statement.Action), [statement.Action]), "s3:ListBucket") &&
+      contains(try(tolist(statement.Action), [statement.Action]), "s3:GetBucketLocation") &&
+      alltrue([
+        for action in try(tolist(statement.Action), [statement.Action]) :
+        !strcontains(action, "*") &&
+        can(regex("^s3:(GetBucket|GetAccelerateConfiguration$|GetAnalyticsConfiguration$|GetEncryptionConfiguration$|GetIntelligentTieringConfiguration$|GetInventoryConfiguration$|GetLifecycleConfiguration$|GetMetricsConfiguration$|GetReplicationConfiguration$|ListBucket|ListTagsForResource$)", action))
+      ])
+    ])
+    error_message = "All-bucket permissions must contain only explicit bucket-level read actions."
   }
 
   assert {
     condition = alltrue([
       for statement in jsondecode(data.aws_iam_policy_document.ccf_restricted_s3[0].json).Statement :
-      !contains(try(tolist(statement.Resource), [statement.Resource]), "arn:aws:s3:::*") ||
-      try(toset(statement.Action), toset([statement.Action])) == toset(["s3:ListBucket"])
+      contains(try(tolist(statement.Resource), [statement.Resource]), "arn:aws:s3:::stack-bucket/*") ||
+      !contains(try(tolist(statement.Action), [statement.Action]), "s3:*")
+      ]) && anytrue([
+      for statement in jsondecode(data.aws_iam_policy_document.ccf_restricted_s3[0].json).Statement :
+      try(toset(statement.Resource), toset([statement.Resource])) == toset(["arn:aws:s3:::stack-bucket/*"]) &&
+      contains(try(tolist(statement.Action), [statement.Action]), "s3:*")
     ])
-    error_message = "No other S3 actions may be granted on all buckets."
+    error_message = "Full object permissions must be limited to the stack bucket's objects."
   }
 
   assert {
     condition = alltrue([
       for statement in jsondecode(data.aws_iam_policy_document.ccf_restricted_s3[0].json).Statement :
-      contains(try(tolist(statement.Resource), [statement.Resource]), "arn:aws:s3:::*") ||
+      try(toset(statement.Resource), toset([statement.Resource])) == toset(["*"]) ?
+      try(toset(statement.Action), toset([statement.Action])) == toset(["s3:ListAllMyBuckets", "s3:GetAccountPublicAccessBlock"]) :
+      try(toset(statement.Resource), toset([statement.Resource])) == toset(["arn:aws:s3:::*"]) ?
+      alltrue([
+        for action in try(tolist(statement.Action), [statement.Action]) :
+        !strcontains(action, "*") &&
+        can(regex("^s3:(GetBucket|GetAccelerateConfiguration$|GetAnalyticsConfiguration$|GetEncryptionConfiguration$|GetIntelligentTieringConfiguration$|GetInventoryConfiguration$|GetLifecycleConfiguration$|GetMetricsConfiguration$|GetReplicationConfiguration$|ListBucket|ListTagsForResource$)", action))
+      ]) :
       alltrue([
         for resource in try(tolist(statement.Resource), [statement.Resource]) :
         contains(["arn:aws:s3:::stack-bucket", "arn:aws:s3:::stack-bucket/*"], resource)
       ])
     ])
-    error_message = "All other S3 permissions must remain scoped to the stack bucket."
+    error_message = "Broad resources may grant only bucket discovery and explicit bucket-level reads."
   }
 }

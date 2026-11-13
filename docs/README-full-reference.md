@@ -1038,12 +1038,14 @@ When `create_iam_user = true` and `create_iam_policies = true`, the module creat
 | Glue policy | `<prefix>-restricted-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
 | IAM policy | `<prefix>-restricted-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
 | Route 53 policy | `<prefix>-restricted-route53-policy` — change records in created or referenced hosted zones |
-| S3 policy | `<prefix>-restricted-s3-policy` — list objects in all S3 buckets; other bucket and object actions remain scoped to the stack bucket |
+| S3 policy | `<prefix>-restricted-s3-policy` — bucket-level reads across S3, full object permissions within the stack bucket |
 
-The unrestricted `s3:ListBucket` grant allows listing object names in any bucket
-the identity can access, including buckets outside this stack. It does not grant
-object reads or writes on those buckets. Existing deployments need a reviewed
-Terraform plan and apply to update the managed policy.
+The bucket-level read grant allows bucket discovery, configuration reads, and
+listing object names across buckets, but does not grant object reads outside the
+stack bucket. Object operations, including deletion, are allowed on objects in
+the stack bucket. Bucket policies, explicit denies, and KMS permissions can
+still restrict access. Existing deployments need a reviewed Terraform plan and
+apply to update the managed policy.
 
 The EC2/workload policy allows `tag:GetResources` for tagged-resource discovery.
 AWS requires `Resource: "*"` for this read action, so discovery is not limited
