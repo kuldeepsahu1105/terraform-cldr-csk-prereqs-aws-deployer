@@ -948,7 +948,7 @@ When `bastion_ssm_only = true`, SSH key pair and ingress rules are skipped — u
 
 ### SSM Session Manager access
 
-When `bastion_enable_ssm = true` (default), the bastion receives an IAM instance profile with `AmazonSSMManagedInstanceCore` and read-only `route53:GetHostedZone` access scoped to the configured public/private hosted zones. This permits DNS helper scripts to inspect those zones without granting Route 53 record or zone changes to the bastion role.
+When `bastion_enable_ssm = true` (default), the bastion receives an IAM instance profile with `AmazonSSMManagedInstanceCore`, Route 53 zone discovery, and reads and CREATE/UPSERT record changes scoped to the configured hosted zones. It also permits `elasticloadbalancing:DescribeLoadBalancers` on `*` so AWC DNS scripts can discover the NLB hosted zone ID. This is read-only and does not permit load balancer changes. Existing deployments need a reviewed Terraform plan and apply to update the role.
 
 ```bash
 terraform output -raw bastion_ssm_connect_command

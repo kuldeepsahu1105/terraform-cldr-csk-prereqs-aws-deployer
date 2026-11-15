@@ -63,6 +63,16 @@ run "prereqs_bastion_name_and_supporting_identities" {
 
   assert {
     condition = (
+      length(jsondecode(aws_iam_role_policy.bastion_elb_discovery[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_elb_discovery[0].policy).Statement[0].Effect == "Allow" &&
+      toset(jsondecode(aws_iam_role_policy.bastion_elb_discovery[0].policy).Statement[0].Action) == toset(["elasticloadbalancing:DescribeLoadBalancers"]) &&
+      jsondecode(aws_iam_role_policy.bastion_elb_discovery[0].policy).Statement[0].Resource == "*"
+    )
+    error_message = "The bastion role must allow only load balancer discovery for AWC DNS."
+  }
+
+  assert {
+    condition = (
       length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement) == 3 &&
       jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Effect == "Allow" &&
       toset(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action) == toset(["route53:ListHostedZones", "route53:ListHostedZonesByName"]) &&
@@ -119,6 +129,11 @@ run "route53_discovery_without_configured_zones" {
   assert {
     condition     = length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement) == 1 && toset(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action) == toset(["route53:ListHostedZones", "route53:ListHostedZonesByName"]) && jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Resource == "*"
     error_message = "Without configured zone IDs, grant discovery only, not record access."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.bastion_elb_discovery) == 1 && jsondecode(aws_iam_role_policy.bastion_elb_discovery[0].policy).Statement[0].Resource == "*"
+    error_message = "Load balancer discovery must remain available without configured Route 53 zones."
   }
 
   assert {
