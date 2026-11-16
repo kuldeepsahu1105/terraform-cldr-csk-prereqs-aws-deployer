@@ -215,12 +215,27 @@ resource "aws_iam_role_policy" "bastion_elb_discovery" {
   })
 }
 
+resource "aws_iam_role_policy" "bastion_ec2_discovery" {
+  count = local.bastion_use_ssm ? 1 : 0
+
+  name = "${var.prefix}-csk-bastion-ec2-discovery"
+  role = aws_iam_role.bastion_ssm[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ec2:DescribeInstances"]
+      Resource = "*"
+    }]
+  })
+}
+
 resource "aws_iam_instance_profile" "bastion_ssm" {
   count = local.bastion_use_ssm ? 1 : 0
   name  = "${var.prefix}-csk-bastion-ssm"
   role  = aws_iam_role.bastion_ssm[0].name
 
-  depends_on = [aws_iam_role_policy.bastion_route53_read, aws_iam_role_policy.bastion_elb_discovery]
+  depends_on = [aws_iam_role_policy.bastion_route53_read, aws_iam_role_policy.bastion_elb_discovery, aws_iam_role_policy.bastion_ec2_discovery]
 
   tags = merge(var.common_tags, {
     Name = "${var.prefix}-csk-bastion-ssm"

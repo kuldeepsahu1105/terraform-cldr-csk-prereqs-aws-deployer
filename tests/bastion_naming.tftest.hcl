@@ -73,6 +73,16 @@ run "prereqs_bastion_name_and_supporting_identities" {
 
   assert {
     condition = (
+      length(jsondecode(aws_iam_role_policy.bastion_ec2_discovery[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.bastion_ec2_discovery[0].policy).Statement[0].Effect == "Allow" &&
+      toset(jsondecode(aws_iam_role_policy.bastion_ec2_discovery[0].policy).Statement[0].Action) == toset(["ec2:DescribeInstances"]) &&
+      jsondecode(aws_iam_role_policy.bastion_ec2_discovery[0].policy).Statement[0].Resource == "*"
+    )
+    error_message = "The bastion role must allow read-only EC2 instance discovery."
+  }
+
+  assert {
+    condition = (
       length(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement) == 3 &&
       jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Effect == "Allow" &&
       toset(jsondecode(aws_iam_role_policy.bastion_route53_read[0].policy).Statement[0].Action) == toset(["route53:ListHostedZones", "route53:ListHostedZonesByName"]) &&
