@@ -65,6 +65,7 @@ dashboard-test:
 
 test:
 	@$(MAKE) dashboard-test
+	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_bastion_lifecycle.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_ccf_tagged_resources_policy.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_ccf_dns_bash_compatibility.py' -v
 	@bash "$(TF_ROOT)/tests/module-architecture.sh"

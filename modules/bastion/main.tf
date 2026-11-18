@@ -310,6 +310,7 @@ resource "aws_instance" "bastion" {
   key_name                    = local.bastion_use_ssh ? aws_key_pair.bastion[0].key_name : null
   subnet_id                   = var.public_subnet_id
   associate_public_ip_address = true
+  disable_api_termination     = true
 
   vpc_security_group_ids = [
     aws_security_group.bastion[0].id,
@@ -319,7 +320,7 @@ resource "aws_instance" "bastion" {
   root_block_device {
     volume_size           = 20
     volume_type           = "gp3"
-    delete_on_termination = true
+    delete_on_termination = false
   }
 
   dynamic "metadata_options" {
@@ -339,6 +340,10 @@ resource "aws_instance" "bastion" {
   })
 
   lifecycle {
+    # Discover an AMI for first creation, never upgrade a populated entry point.
+    ignore_changes  = [ami]
+    prevent_destroy = true
+
     precondition {
       condition     = length(local.bastion_user_data_base64) < 21848 || (length(local.bastion_user_data_base64) == 21848 && endswith(local.bastion_user_data_base64, "=="))
       error_message = "Compressed bastion user data exceeds the EC2 16 KiB limit; reduce the bootstrap or CCF DNS toolkit payload."

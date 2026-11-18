@@ -42,6 +42,11 @@ run "prereqs_bastion_name_and_supporting_identities" {
   }
 
   assert {
+    condition     = aws_instance.bastion[0].disable_api_termination && !aws_instance.bastion[0].root_block_device[0].delete_on_termination
+    error_message = "The persistent bastion must reject API termination and retain its root volume."
+  }
+
+  assert {
     condition     = length(aws_eip.bastion) == 1 && length(aws_eip_association.bastion) == 1
     error_message = "Enabled bastions must allocate and associate an Elastic IP."
   }

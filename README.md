@@ -561,6 +561,13 @@ terraform output -json private_subnets
 
 ## Bastion host
 
+**Persistent host protection:** newer AMI discovery never upgrades an existing
+bastion. Terraform blocks replacement and destruction, EC2 API termination
+protection is enabled, and the root volume is retained on termination. A reviewed
+normal apply adopts these settings in place on an existing host; source updates
+alone do not change AWS. See [bastion preservation](modules/bastion/README.md#bastion-preservation)
+for backup and intentional maintenance requirements.
+
 When `create_bastion = true`, Terraform launches Ubuntu 24.04 in the first public subnet, bootstraps CSK/CCF tooling via cloud-init, and waits for readiness (AWS CLI v2 check).
 By default, the bastion receives a dedicated Elastic IP for a stable public address; set `bastion_use_eip = false` to use the instance's automatically assigned address instead.
 Enabling this for an existing bastion changes its public IP and can interrupt SSH and DNS until references are updated. Disabling an existing EIP may leave the instance without a public IP; review the plan and restore connectivity before removing it.
@@ -937,6 +944,10 @@ terraform output -raw vpc_id
 terraform output -json
 terraform destroy -var-file=terraform.tfvars.<name>
 ```
+
+With an existing bastion, both destroy commands above stop at its unconditional
+destruction guard. Full teardown needs separately reviewed maintenance and
+verified off-host backups; disabling prompts cannot remove this protection.
 
 **Hygiene:** `make fmt`, `make validate`, `make docs`
 

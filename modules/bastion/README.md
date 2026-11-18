@@ -11,3 +11,27 @@ existing bastions), and verifies `aws --version`. The fallback installer logs
 each command and retries transient download failures. SSM-only bastions do not
 run this SSH readiness check. Inspect cloud-init status and the bootstrap log
 on the instance to diagnose failures.
+
+## Bastion preservation
+
+The bastion is the deployment's persistent entry point, not a disposable host.
+AMI lookup selects the newest matching image for **first creation only**.
+Terraform ignores subsequent AMI selection changes on an existing instance;
+publishing another matching Ubuntu image does not schedule an AMI replacement.
+Other changes that would replace the instance, including taint or subnet/key
+changes, fail Terraform planning because `prevent_destroy` is always enabled.
+There is no automatic replacement or auto-approval bypass.
+
+EC2 API termination protection is enabled and the root volume is retained on
+termination. These settings are applied in place to existing instances by a
+reviewed normal apply; updating source alone does not protect a running host.
+The guards do not restore an already terminated instance or deleted volume.
+
+Ordinary Terraform destroy is also blocked while this protection is present.
+Intentional host replacement or full teardown requires a separate maintenance
+procedure: verify off-host backups of the installer workspace, cluster state and
+keys, and all host-local service data, then explicitly review protection removal.
+Never delete Terraform state or automatically clear the protections on failure.
+Removing a resource block also removes its Terraform lifecycle guard, so retain
+the module configuration; API termination protection is an additional safeguard,
+not a substitute for controlled access and backups.
