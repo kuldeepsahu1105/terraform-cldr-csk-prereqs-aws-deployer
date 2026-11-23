@@ -180,7 +180,7 @@ Best when you need outbound internet from private subnets and an operator jump h
 
 ```hcl
 create_public_subnet = true
-create_bastion       = true    # Ubuntu 24.04 + Docker, kubectl, Helm, Ansible, OpenTofu, Caddy, …
+create_bastion       = true    # Ubuntu 26.04 + Docker, kubectl, Helm, Ansible, OpenTofu, Caddy, …
 bastion_enable_ssm   = true    # Session Manager — no inbound SSH required
 ```
 
@@ -217,7 +217,7 @@ Reuse a shared VPC instead of creating a new one. Set `create_vpc = false` and `
 | Enable | You get |
 |---|---|
 | `create_public_subnet` | IGW, public subnets, NAT Gateways, EIPs |
-| `create_bastion` | Ubuntu 24.04 EC2 jump host, SSH key (optional), SSM profile |
+| `create_bastion` | Ubuntu 26.04 EC2 jump host, SSH key (optional), SSM profile |
 | `create_efs` | Encrypted EFS + mount targets in every private subnet |
 | `create_s3_bucket` | `<prefix>-<s3_bucket_name>` bucket for artifacts/backups |
 | `s3_bucket_advanced_features` | Versioning, SSE-S3, public access block, lifecycle |
@@ -561,14 +561,14 @@ terraform output -json private_subnets
 
 ## Bastion host
 
-**Persistent host protection:** newer AMI discovery never upgrades an existing
+**Persistent host protection:** newer AMI discovery and bootstrap changes never upgrade an existing
 bastion. Terraform blocks replacement and destruction, EC2 API termination
 protection is enabled, and the root volume is retained on termination. A reviewed
 normal apply adopts these settings in place on an existing host; source updates
 alone do not change AWS. See [bastion preservation](modules/bastion/README.md#bastion-preservation)
 for backup and intentional maintenance requirements.
 
-When `create_bastion = true`, Terraform launches Ubuntu 24.04 in the first public subnet, bootstraps CSK/CCF tooling via cloud-init, and waits for readiness (AWS CLI v2 check).
+When `create_bastion = true`, Terraform launches the newest matching Canonical Ubuntu 26.04 LTS image in the first public subnet, bootstraps CSK/CCF tooling via cloud-init, and waits for readiness (AWS CLI v2 check).
 By default, the bastion receives a dedicated Elastic IP for a stable public address; set `bastion_use_eip = false` to use the instance's automatically assigned address instead.
 Enabling this for an existing bastion changes its public IP and can interrupt SSH and DNS until references are updated. Disabling an existing EIP may leave the instance without a public IP; review the plan and restore connectivity before removing it.
 
@@ -595,9 +595,13 @@ Set `bastion_ssm_only = true` for Session Manager only — no SSH key or inbound
 
 ### Pre-installed tools
 
-Docker · Podman · Ansible 2.17 · OpenTofu 1.6 · ORAS · Flux · kubectl 1.30 · Helm · k9s · jq · yq · kind · clusterctl · Caddy · AWS CLI v2
+Docker · Podman · Ansible 2.20 (Ubuntu 26.04) / 2.17 (older image overrides) · OpenTofu 1.6 · ORAS · Flux · kubectl 1.30 · Helm · k9s · jq · yq · kind · clusterctl · Caddy · AWS CLI v2
 
 Versions are pinned in `local.bastion_tool_versions` (`modules/bastion/main.tf`). The shared Python venv at `/opt/csk-venv` auto-activates for all users in interactive login and Bash shells. Existing bastions need a separate update because cloud-init does not normally rerun user data.
+The bootstrap installs `python3-venv` for the image's default Python. Ubuntu
+26.04 uses Python 3.14 and Ansible Core 2.20.11; explicit older-image selections
+retain Ansible Core 2.17.8. Both AMI and user-data changes are ignored on existing
+instances; choosing a new default does not reinstall or reboot a populated host.
 
 ### Operator IP for SSH/HTTPS
 

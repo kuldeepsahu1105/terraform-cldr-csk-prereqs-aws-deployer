@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class BastionLifecycleTests(unittest.TestCase):
     def exercise(self, changes, replace=False):
-        destructive = bool(changes) or replace
+        destructive = changes.get("create_bastion") is False or replace
         variables = {
             "prefix": "test",
             "aws_region": "us-east-1",
@@ -83,6 +83,14 @@ ASSERTIONS
   }
 """,
         )
+        if not destructive and "bastion_image_name" in changes:
+            fixture = fixture.replace(
+                '    error_message = "A newly discovered AMI must not replace the populated bastion."',
+                '    error_message = "A newly discovered AMI must not replace the populated bastion."\n'
+                '  }\n  assert {\n'
+                '    condition = aws_instance.bastion[0].user_data_base64 != local.bastion_user_data_base64\n'
+                '    error_message = "New bootstrap versions must not update a populated bastion."',
+            )
         with tempfile.TemporaryDirectory(prefix="bastion-lifecycle-") as directory:
             checkout = Path(directory) / "source"
             shutil.copytree(
@@ -124,6 +132,9 @@ ASSERTIONS
 
     def test_newly_published_ami_preserves_existing_bastion(self):
         self.exercise({})
+
+    def test_ubuntu_2604_and_new_bootstrap_preserve_existing_bastion(self):
+        self.exercise({"bastion_image_name": "ubuntu-resolute-26.04-server-*"})
 
     def test_explicit_replacement_is_blocked(self):
         self.exercise({}, replace=True)

@@ -36,7 +36,7 @@ locals {
     )) : ["0.0.0.0/0"]
   ) : []
   bastion_tool_versions = {
-    ansible_core_version = "2.17.8"
+    ansible_core_version = strcontains(var.bastion_image_name, "26.04") ? "2.20.11" : "2.17.8"
     tofu_version         = "1.6.2"
     oras_version         = "1.2.0"
     kubectl_minor        = "1.30"
@@ -340,8 +340,8 @@ resource "aws_instance" "bastion" {
   })
 
   lifecycle {
-    # Discover an AMI for first creation, never upgrade a populated entry point.
-    ignore_changes  = [ami]
+    # Image and bootstrap changes apply only to newly created bastions.
+    ignore_changes  = [ami, user_data_base64]
     prevent_destroy = true
 
     precondition {

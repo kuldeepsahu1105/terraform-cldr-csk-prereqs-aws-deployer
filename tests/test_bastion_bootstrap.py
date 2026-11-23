@@ -31,7 +31,38 @@ def console(expression, directory):
     return json.loads(json.loads(result.stdout.strip()))
 
 
+def tool_versions():
+    versions = re.search(r'bastion_tool_versions\s*=\s*(\{.*?\n  \})', SOURCE, re.S).group(1)
+    return re.sub(r'(?<=")\s+(?=\w+\s*=)', ", ", versions).replace("\n", " ")
+
+
 class BastionBootstrapTests(unittest.TestCase):
+    def test_selected_ubuntu_release_renders_a_compatible_ansible_install(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        for release, version in (("resolute-26.04", "2.20.11"), ("noble-24.04", "2.17.8")):
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                versions = tool_versions().replace("var.bastion_image_name", hcl_string(f"ubuntu-{release}-server-*"))
+                script = console(
+                    f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                    directory,
+                )
+                self.assertIn("apt-get install -y python3-pip python3-venv ", script)
+                self.assertNotIn("python3.12-venv", script)
+                assignment = re.search(r'^ANSIBLE_CORE_VERSION=.*$', script, re.M).group()
+                install = re.search(r'log "=== 3\. Install Ansible Core ==="\n(.*?)\n# =+', script, re.S).group(1)
+                (root / "bin").mkdir()
+                pip = root / "bin/pip"
+                pip.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
+                pip.chmod(0o755)
+                calls = root / "calls"
+                subprocess.run(
+                    ["bash", "-eu", "-c", assignment + "\n" + install],
+                    env={**os.environ, "VENV_DIR": directory, "CALLS": str(calls)}, check=True,
+                )
+                self.assertEqual(calls.read_text().splitlines(),
+                                 [f"install ansible-core=={version}", "install netaddr"])
+
     def test_aws_cli_v2_is_installed_during_logged_bootstrap(self):
         template = (ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl").read_text()
         install_step = template.index('log "=== Install AWS CLI v2 ==="')
@@ -46,8 +77,7 @@ class BastionBootstrapTests(unittest.TestCase):
         self.assertIn('aws --version', template[install_step:complete_step])
 
     def test_rendered_payloads_and_size_guard(self):
-        versions = re.search(r'bastion_tool_versions\s*=\s*(\{.*?\n  \})', SOURCE, re.S).group(1)
-        versions = re.sub(r'(?<=")\s+(?=\w+\s*=)', ", ", versions).replace("\n", " ")
+        versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-resolute-26.04-server-*"))
         files = re.sub(r"\s+", " ", re.search(r"ccf_dns_files\s*=\s*(\[.*?\n  \])", SOURCE, re.S).group(1))
         commands = re.sub(r"\s+", " ", re.search(
             r'ccf_dns_file_install_commands\s*=\s*(join\("\\n", \[.*?\n  \]\))', SOURCE, re.S

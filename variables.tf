@@ -192,7 +192,7 @@ variable "bastion_use_eip" {
 variable "bastion_image_name" {
   type        = string
   description = "AMI name pattern, including optional wildcards, used to find the newest bastion image owned by bastion_image_owner."
-  default     = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+  default     = "ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*"
 }
 
 variable "bastion_image_owner" {

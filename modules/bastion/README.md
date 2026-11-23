@@ -16,8 +16,11 @@ on the instance to diagnose failures.
 
 The bastion is the deployment's persistent entry point, not a disposable host.
 AMI lookup selects the newest matching image for **first creation only**.
-Terraform ignores subsequent AMI selection changes on an existing instance;
-publishing another matching Ubuntu image does not schedule an AMI replacement.
+Terraform ignores subsequent AMI and user-data changes on an existing instance;
+publishing another matching Ubuntu image or bootstrap revision does not schedule
+an AMI replacement or reboot. New hosts default to Ubuntu 26.04 with its default
+Python venv and compatible Ansible Core; explicit Ubuntu 24.04 selections retain
+the previous Ansible pin.
 Other changes that would replace the instance, including taint or subnet/key
 changes, fail Terraform planning because `prevent_destroy` is always enabled.
 There is no automatic replacement or auto-approval bypass.
