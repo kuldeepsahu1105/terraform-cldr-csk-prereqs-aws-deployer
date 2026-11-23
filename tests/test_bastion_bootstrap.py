@@ -110,22 +110,44 @@ class BastionBootstrapTests(unittest.TestCase):
                 assignment = re.search(r'^ANSIBLE_CORE_VERSION=.*$', script, re.M).group()
                 install = re.search(r'log "=== 3\. Install Ansible Core ==="\n(.*?)\n# =+', script, re.S).group(1)
                 apt = root / "apt-get"
-                apt.write_text('#!/bin/sh\nprintf "apt-get %s\\n" "$*" >> "$CALLS"\n')
+                apt.write_text('''#!/bin/sh
+printf "apt-get %s\\n" "$*" >> "$CALLS"
+if [ "$APT_EXIT" != 0 ]; then exit "$APT_EXIT"; fi
+for package in "$@"; do
+  if [ "$package" = make ]; then
+    /bin/cp "$MAKE_PACKAGE" "$MAKE_BIN"
+    /bin/chmod +x "$MAKE_BIN"
+  fi
+done
+''')
                 apt.chmod(0o755)
+                make = root / "make-package"
+                make.write_text('#!/bin/sh\nprintf "make %s\\n" "$*" >> "$CALLS"\nexit "$MAKE_EXIT"\n')
                 (root / "bin").mkdir()
                 pip = root / "bin/pip"
                 pip.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
                 pip.chmod(0o755)
                 calls = root / "calls"
-                subprocess.run(
-                    ["bash", "-eu", "-c", apt_options(script) + preparation + "\n" + assignment + "\n" + install],
-                    env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
-                         "VENV_DIR": directory, "CALLS": str(calls)}, check=True,
-                )
-                self.assertEqual(calls.read_text().splitlines(),
-                                 ["apt-get " + APT_ARGUMENTS + "install -y --no-install-recommends "
-                                  "python3-venv ca-certificates curl gnupg unzip git jq",
-                                  f"install ansible-core=={version} netaddr"])
+                for apt_exit, make_exit in ((0, 0), (100, 0), (0, 7)):
+                    with self.subTest(apt_exit=apt_exit, make_exit=make_exit):
+                        calls.write_text("")
+                        (root / "make").unlink(missing_ok=True)
+                        result = subprocess.run(
+                            ["/bin/bash", "-eu", "-c",
+                             apt_options(script) + preparation + "\n" + assignment + "\n" + install],
+                            env={**os.environ, "PATH": directory, "VENV_DIR": directory,
+                                 "CALLS": str(calls), "APT_EXIT": str(apt_exit), "MAKE_EXIT": str(make_exit),
+                                 "MAKE_PACKAGE": str(make), "MAKE_BIN": str(root / "make")},
+                            capture_output=True, text=True, timeout=10,
+                        )
+                        self.assertEqual(result.returncode, apt_exit or make_exit, result.stderr)
+                        expected = ["apt-get " + APT_ARGUMENTS + "install -y --no-install-recommends "
+                                    "python3-venv ca-certificates curl gnupg unzip git jq make"]
+                        if not apt_exit:
+                            expected.append("make --version")
+                            if not make_exit:
+                                expected.append(f"install ansible-core=={version} netaddr")
+                        self.assertEqual(calls.read_text().splitlines(), expected)
 
     def test_combined_repository_refresh_marks_fresh_metadata_only_after_success(self):
         template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"

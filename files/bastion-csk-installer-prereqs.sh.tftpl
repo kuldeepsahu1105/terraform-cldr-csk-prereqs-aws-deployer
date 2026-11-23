@@ -102,7 +102,8 @@ fi
 # 1. System Preparation
 # =============================================================
 log "=== 1. System Preparation ==="
-apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends python3-venv ca-certificates curl gnupg unzip git jq
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends python3-venv ca-certificates curl gnupg unzip git jq make
+make --version
 
 # =============================================================
 # Install AWS CLI v2

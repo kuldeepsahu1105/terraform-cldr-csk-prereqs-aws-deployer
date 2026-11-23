@@ -13,7 +13,14 @@ run this SSH readiness check. Inspect cloud-init status and the bootstrap log
 on the instance to diagnose failures.
 
 Python packages are installed through `/opt/csk-venv/bin/pip`, supplied by
-`python3-venv`. System preparation does not install global `python3-pip` or
+`python3-venv`. System preparation explicitly installs `make` and verifies
+`make --version`; installer execution must not depend on recommended compiler
+packages supplying it indirectly. Existing bastions do not rerun user data:
+install only the missing prerequisite with
+`sudo apt-get install -y --no-install-recommends make`, then verify
+`make --version` before resuming the installer. No bastion replacement or
+full bootstrap replay is required.
+System preparation does not install global `python3-pip` or
 recommended packages, avoiding the compiler/development toolchain pulled in
 by global pip's recommendations. Docker, Kubernetes and Caddy repositories
 are registered together before one shared metadata refresh. Only an image
