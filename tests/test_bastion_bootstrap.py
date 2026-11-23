@@ -13,6 +13,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "modules/bastion/main.tf").read_text()
+APT_ARGUMENTS = ("-o Acquire::Retries=2 -o Acquire::http::Timeout=30 "
+                 "-o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=300 ")
+
+
+def apt_options(script):
+    return re.search(r"^APT_OPTIONS=\(\n.*?^\)", script, re.M | re.S).group() + "\n"
 
 
 def hcl_string(value):
@@ -37,6 +43,59 @@ def tool_versions():
 
 
 class BastionBootstrapTests(unittest.TestCase):
+    def test_podman_retains_runtime_without_build_and_checkpoint_recommendations(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        for release in ("resolute-26.04", "noble-24.04"):
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                versions = tool_versions().replace("var.bastion_image_name", hcl_string(f"ubuntu-{release}-server-*"))
+                script = console(
+                    f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                    directory,
+                )
+                podman_step = script.split('log "=== Install Podman ==="\n', 1)[1].split("# ===", 1)[0]
+                result = subprocess.run(
+                    ["bash", "-eu", "-c",
+                     apt_options(script) + 'apt-get(){ printf "APT %s\\n" "$*"; }\n'
+                     'podman(){ printf "PODMAN %s\\n" "$*"; }\n'
+                     'getent(){ return 2; }\n' + podman_step],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertEqual(lines, [
+                    "APT " + APT_ARGUMENTS + "install -y --no-install-recommends podman netavark aardvark-dns "
+                    "uidmap slirp4netns fuse-overlayfs",
+                    "PODMAN --version",
+                ])
+
+    def test_existing_repository_prerequisites_skip_initial_apt_work(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        for release in ("resolute-26.04", "noble-24.04"):
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                versions = tool_versions().replace("var.bastion_image_name", hcl_string(f"ubuntu-{release}-server-*"))
+                script = console(
+                    f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                    directory,
+                )
+                preparation = script.split('log "=== Prepare APT repositories ==="\n', 1)[1].split(
+                    "sudo install -m 0755", 1)[0]
+                for installed in ("yes", "no", "error"):
+                    with self.subTest(installed=installed):
+                        result = subprocess.run(
+                            ["bash", "-eu", "-c", apt_options(script) +
+                             'dpkg-query(){ if [[ "$INSTALLED" == error ]]; then return 1; fi; '
+                             '[[ "$INSTALLED" != yes ]] || printf "install ok installed"; }\n'
+                             'sudo(){ "$@"; }\napt-get(){ printf "APT %s\\n" "$*"; }\nlog(){ :; }\n'
+                             + preparation],
+                            capture_output=True, text=True, timeout=10,
+                            env={**os.environ, "INSTALLED": installed},
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout.splitlines(), [] if installed == "yes" else [
+                            "APT " + APT_ARGUMENTS + "update -o APT::Update::Error-Mode=any",
+                            "APT " + APT_ARGUMENTS + "-y install --no-install-recommends ca-certificates curl gpg",
+                        ])
+
     def test_selected_ubuntu_release_uses_venv_pip_without_global_pip_or_redundant_refresh(self):
         template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
         for release, version in (("resolute-26.04", "2.20.11"), ("noble-24.04", "2.17.8")):
@@ -59,16 +118,16 @@ class BastionBootstrapTests(unittest.TestCase):
                 pip.chmod(0o755)
                 calls = root / "calls"
                 subprocess.run(
-                    ["bash", "-eu", "-c", preparation + "\n" + assignment + "\n" + install],
+                    ["bash", "-eu", "-c", apt_options(script) + preparation + "\n" + assignment + "\n" + install],
                     env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
                          "VENV_DIR": directory, "CALLS": str(calls)}, check=True,
                 )
                 self.assertEqual(calls.read_text().splitlines(),
-                                 ["apt-get install -y --no-install-recommends "
+                                 ["apt-get " + APT_ARGUMENTS + "install -y --no-install-recommends "
                                   "python3-venv ca-certificates curl gnupg unzip git jq",
-                                  f"install ansible-core=={version}", "install netaddr"])
+                                  f"install ansible-core=={version} netaddr"])
 
-    def test_final_repository_refresh_marks_fresh_metadata_only_after_success(self):
+    def test_combined_repository_refresh_marks_fresh_metadata_only_after_success(self):
         template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -78,21 +137,135 @@ class BastionBootstrapTests(unittest.TestCase):
                 directory,
             )
             refresh = script.split("> /etc/apt/sources.list.d/caddy-stable.list\n", 1)[1].split(
-                "apt-get install -y caddy\n", 1)[0]
+                'log "=== Install Docker ==="', 1)[0]
             refresh = refresh.replace("/var/lib/apt/periodic", str(root / "periodic"))
+            refresh = refresh.replace('log "=== Refresh configured APT repositories ==="', "")
             apt = root / "apt-get"
             apt.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$CALLS"\nexit "$APT_EXIT"\n')
             apt.chmod(0o755)
             for status in (100, 0):
                 with self.subTest(status=status):
                     result = subprocess.run(
-                        ["bash", "-eu", "-c", refresh], capture_output=True, text=True,
+                        ["bash", "-eu", "-c", apt_options(script) + 'sudo(){ "$@"; }\n' + refresh], capture_output=True, text=True,
                         env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
                              "APT_EXIT": str(status), "CALLS": str(root / "calls")},
                     )
                     self.assertEqual(result.returncode, status, result.stderr)
                     self.assertEqual((root / "periodic/update-success-stamp").is_file(), status == 0)
                     self.assertIn("APT::Update::Error-Mode=any", (root / "calls").read_text())
+
+    def test_registered_repositories_share_one_refresh_without_optional_packages(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as rendering:
+            versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-resolute-26.04-server-*"))
+            script = console(
+                f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                rendering,
+            )
+        preparation = script.split('log "=== Prepare APT repositories ==="\n', 1)[1].split(
+            'log "=== Install Docker ==="', 1)[0]
+        for installed, status in (("yes", 0), ("no", 0), ("yes", 100), ("no", 100)):
+            with self.subTest(installed=installed, status=status), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "apt/sources.list.d").mkdir(parents=True)
+                (root / "os-release").write_text("VERSION_CODENAME=resolute\n")
+                step = preparation.replace("/etc/apt", str(root / "apt")).replace(
+                    "/usr/share/keyrings", str(root / "keyrings")).replace(
+                    "/var/lib/apt/periodic", str(root / "periodic")).replace(
+                    "/etc/os-release", str(root / "os-release"))
+                result = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", apt_options(script) +
+                     re.search(r"^KUBECTL_MINOR=.*$", script, re.M).group() + "\n" + '''
+log(){ :; }
+sudo(){ "$@"; }
+dpkg-query(){ [[ "$INSTALLED" != yes ]] || printf "install ok installed"; }
+dpkg(){ echo amd64; }
+curl(){ if [[ "${3:-}" == -o ]]; then echo key > "$4"; else echo fixture-repository; fi; }
+gpg(){
+  if [[ -e "${@: -1}" && " $* " != *" --yes "* ]]; then return 1; fi
+  echo key > "${@: -1}"
+}
+apt-get(){
+  printf "%s\\n" "$*" >> "$CALLS"
+  if [[ " $* " == *" update "* ]]; then
+    for repo in docker kubernetes caddy-stable; do
+      if [[ -s "$REPOSITORIES/$repo.list" ]]; then echo "$repo" >> "$EVENTS"; fi
+    done
+    echo update >> "$EVENTS"
+    return "$APT_EXIT"
+  fi
+}
+''' + step * (2 if installed == "yes" and status == 0 else 1)],
+                    capture_output=True, text=True, timeout=10,
+                    env={**os.environ, "INSTALLED": installed, "APT_EXIT": str(status),
+                         "CALLS": str(root / "calls"), "EVENTS": str(root / "events"),
+                         "REPOSITORIES": str(root / "apt/sources.list.d")},
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual((root / "periodic/update-success-stamp").is_file(), status == 0)
+                expected = ["docker", "kubernetes", "caddy-stable", "update"]
+                if installed == "no":
+                    expected = ["update"] + (expected if status == 0 else [])
+                elif status == 0:
+                    expected *= 2
+                self.assertEqual((root / "events").read_text().splitlines(), expected)
+                if status == 0:
+                    for repository in (root / "apt/sources.list.d").glob("*.list"):
+                        self.assertEqual(len(repository.read_text().splitlines()), 1)
+                calls = (root / "calls").read_text().splitlines()
+                installs = [call for call in calls if " install " in f" {call} "]
+                self.assertEqual(installs, [
+                    APT_ARGUMENTS + "-y install --no-install-recommends ca-certificates curl gpg",
+                ] if installed == "no" and status == 0 else [])
+
+    def test_other_bootstrap_tools_disable_recommended_packages(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as directory:
+            versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-noble-24.04-server-*"))
+            script = console(
+                f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                directory,
+            )
+            for label, packages in (
+                ("Install Docker", "docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"),
+                ("8. Install kubectl", "kubectl"),
+                ("14. Install Caddy", "caddy"),
+            ):
+                with self.subTest(tool=label):
+                    command = script.split(f'log "=== {label} ==="\n', 1)[1].splitlines()[0]
+                    result = subprocess.run(
+                        ["bash", "-eu", "-c", apt_options(script) +
+                         'apt-get(){ printf "%s\\n" "$*"; }\n' + command],
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(),
+                                     APT_ARGUMENTS + "install -y --no-install-recommends " + packages)
+
+    def test_ansible_collections_resolve_in_one_install(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-resolute-26.04-server-*"))
+            script = console(
+                f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                directory,
+            )
+            step = script.split('log "=== 4. Install Ansible Collections ==="\n', 1)[1].split("# ===", 1)[0]
+            (root / "bin").mkdir()
+            galaxy = root / "bin/ansible-galaxy"
+            galaxy.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
+            galaxy.chmod(0o755)
+            result = subprocess.run(
+                ["bash", "-eu", "-c", 'mkdir(){ :; }\n' + step],
+                capture_output=True, text=True, timeout=10,
+                env={**os.environ, "VENV_DIR": directory, "CALLS": str(root / "calls")},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / "calls").read_text().splitlines(), [
+                "collection install -p /usr/share/ansible/collections ansible.posix ansible.utils "
+                "ansible.netcommon community.general kubernetes.core community.kubernetes",
+            ])
 
     def test_aws_cli_v2_is_installed_during_logged_bootstrap(self):
         template = (ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl").read_text()
@@ -176,13 +349,15 @@ class BastionBootstrapTests(unittest.TestCase):
                 with self.subTest(cloud_status=cloud_status, aws_status=aws_status):
                     calls = Path(directory, "calls")
                     calls.write_text("")
+                    runs = 2 if not (cloud_status or aws_status) else 1
                     result = subprocess.run(
-                        ["/bin/sh"], input=script, text=True, capture_output=True,
+                        ["/bin/sh"], input=script * runs, text=True, capture_output=True,
                         env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}", "CALLS": str(calls),
                              "CLOUD_INIT_EXIT": str(cloud_status), "AWS_EXIT": str(aws_status)},
                     )
                     self.assertEqual(result.returncode, cloud_status or aws_status)
-                    self.assertEqual(calls.read_text().splitlines(), ["cloud-init"] if cloud_status else ["cloud-init", "aws"])
+                    self.assertEqual(calls.read_text().splitlines(),
+                                     ["cloud-init"] if cloud_status else ["cloud-init", "aws"] * runs)
 
 
 if __name__ == "__main__":

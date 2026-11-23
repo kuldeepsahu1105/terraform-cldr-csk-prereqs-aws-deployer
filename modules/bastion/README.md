@@ -15,12 +15,29 @@ on the instance to diagnose failures.
 Python packages are installed through `/opt/csk-venv/bin/pip`, supplied by
 `python3-venv`. System preparation does not install global `python3-pip` or
 recommended packages, avoiding the compiler/development toolchain pulled in
-by global pip's recommendations. It reuses the APT indexes already refreshed
-for Docker; Kubernetes refreshes them after adding its own repository.
+by global pip's recommendations. Docker, Kubernetes and Caddy repositories
+are registered together before one shared metadata refresh. Only an image
+missing CA certificates, curl or gpg needs an additional seed refresh.
 Docker, Podman, Ansible, AWS CLI and the other installer tools remain installed.
-The final Caddy repository refresh requires every configured index to succeed
+The initial Ubuntu metadata refresh and CA/curl/gpg install are skipped when those
+repository prerequisites are already installed. All bootstrap APT installs
+disable recommended packages; mandatory package dependencies are still installed.
+Podman uses Ubuntu's Universe repository, with explicit runtime helpers for
+networking/DNS, rootless user mappings and storage (`netavark`, `aardvark-dns`,
+`uidmap`, `slirp4netns`, `fuse-overlayfs`). Recommended Buildah/CRIU utilities
+and their development/checkpoint dependencies are not requested.
+Package installation is noninteractive; no OS upgrade is run.
+APT requests use 30-second HTTP/HTTPS inactivity timeouts, two acquisition
+retries and a 300-second package-lock wait. Active dpkg transactions are not
+killed by an overall command deadline, and failed repository refreshes stop
+bootstrap instead of pretending the metadata is fresh.
+Cold hosts still download required runtime packages, so this does not guarantee
+a fixed provisioning duration or change an existing bastion's user data.
+The combined repository refresh requires every configured index to succeed
 before recording APT's `update-success-stamp`. The E2E LDAP installer can reuse
 that fresh metadata instead of immediately refreshing the same repositories.
+Ansible Core and netaddr share one pip transaction; all required Ansible
+collections share one dependency-resolution/install transaction.
 
 ## Bastion preservation
 

@@ -21,6 +21,13 @@
 #####################################################
 
 set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+APT_OPTIONS=(
+  -o Acquire::Retries=2
+  -o Acquire::http::Timeout=30
+  -o Acquire::https::Timeout=30
+  -o DPkg::Lock::Timeout=300
+)
 
 LOG_FILE="/var/log/csk-bastion-userdata.log"
 install -d -m 0755 /var/log
@@ -41,9 +48,19 @@ CLUSTERCTL_VERSION="${clusterctl_version}"
 KIND_VERSION="${kind_version}"
 YQ_VERSION="${yq_version}"
 
-# Install Docker
-sudo apt-get update
-sudo apt-get -y install ca-certificates curl
+log "=== Prepare APT repositories ==="
+bootstrap_prereqs_missing=0
+for package in ca-certificates curl gpg; do
+  if [[ "$(dpkg-query -W -f='$${Status}' "$package" 2>/dev/null)" != "install ok installed" ]]; then
+    bootstrap_prereqs_missing=1
+    break
+  fi
+done
+if [[ "$bootstrap_prereqs_missing" == 1 ]]; then
+  log "Installing missing repository prerequisites; refreshing APT metadata (no OS upgrade)."
+  sudo apt-get "$${APT_OPTIONS[@]}" update -o APT::Update::Error-Mode=any
+  sudo apt-get "$${APT_OPTIONS[@]}" -y install --no-install-recommends ca-certificates curl gpg
+fi
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
@@ -51,14 +68,31 @@ echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
   $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
   sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+curl -fsSL "https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/Release.key" \
+  | gpg --batch --yes --dearmor \
+  -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/ /" \
+  | tee /etc/apt/sources.list.d/kubernetes.list
+install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+  | gpg --batch --yes --dearmor \
+  -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+  > /etc/apt/sources.list.d/caddy-stable.list
+log "=== Refresh configured APT repositories ==="
+sudo apt-get "$${APT_OPTIONS[@]}" update -o APT::Update::Error-Mode=any
+mkdir -p /var/lib/apt/periodic
+touch /var/lib/apt/periodic/update-success-stamp
+
+log "=== Install Docker ==="
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 service docker start
 usermod -a -G docker ubuntu
 
 # Install Podman
 log "=== Install Podman ==="
-apt-get install -y podman
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends podman netavark aardvark-dns \
+  uidmap slirp4netns fuse-overlayfs
 podman --version
 if getent group podman > /dev/null; then
   usermod -a -G podman ubuntu
@@ -68,7 +102,7 @@ fi
 # 1. System Preparation
 # =============================================================
 log "=== 1. System Preparation ==="
-apt-get install -y --no-install-recommends python3-venv ca-certificates curl gnupg unzip git jq
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends python3-venv ca-certificates curl gnupg unzip git jq
 
 # =============================================================
 # Install AWS CLI v2
@@ -116,20 +150,15 @@ usermod -a -G "$${WORKSPACE_GROUP}" ubuntu
 # 3. Install Ansible Core
 # =============================================================
 log "=== 3. Install Ansible Core ==="
-"$${VENV_DIR}/bin/pip" install "ansible-core==$${ANSIBLE_CORE_VERSION}"
-"$${VENV_DIR}/bin/pip" install netaddr
+"$${VENV_DIR}/bin/pip" install "ansible-core==$${ANSIBLE_CORE_VERSION}" netaddr
 
 # =============================================================
 # 4. Install Ansible Collections
 # =============================================================
 log "=== 4. Install Ansible Collections ==="
 mkdir -p /usr/share/ansible/collections
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.posix
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.utils
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections ansible.netcommon
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.general
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections kubernetes.core
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections community.kubernetes
+"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections \
+  ansible.posix ansible.utils ansible.netcommon community.general kubernetes.core community.kubernetes
 
 # =============================================================
 # 5. Install OpenTofu
@@ -166,13 +195,7 @@ flux --version
 # 8. Install kubectl
 # =============================================================
 log "=== 8. Install kubectl ==="
-curl -fsSL "https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/Release.key" \
-  | gpg --batch --yes --dearmor \
-  -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/ /" \
-  | tee /etc/apt/sources.list.d/kubernetes.list
-apt-get update
-apt-get install -y kubectl
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends kubectl
 kubectl version --client
 
 # =============================================================
@@ -224,17 +247,7 @@ k9s version
 # 14. Install Caddy
 # =============================================================
 log "=== 14. Install Caddy ==="
-install -d -m 0755 /usr/share/keyrings
-rm -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
-  | gpg --batch --yes --dearmor \
-  -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
-  > /etc/apt/sources.list.d/caddy-stable.list
-apt-get update -y -o APT::Update::Error-Mode=any
-mkdir -p /var/lib/apt/periodic
-touch /var/lib/apt/periodic/update-success-stamp
-apt-get install -y caddy
+apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends caddy
 install -d -m 0755 /etc/caddy/Caddyfile.d
 cat > /etc/caddy/Caddyfile <<'EOF'
 import /etc/caddy/Caddyfile.d/*.caddyfile
