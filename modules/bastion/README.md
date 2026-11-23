@@ -12,6 +12,13 @@ each command and retries transient download failures. SSM-only bastions do not
 run this SSH readiness check. Inspect cloud-init status and the bootstrap log
 on the instance to diagnose failures.
 
+Python packages are installed through `/opt/csk-venv/bin/pip`, supplied by
+`python3-venv`. System preparation does not install global `python3-pip` or
+recommended packages, avoiding the compiler/development toolchain pulled in
+by global pip's recommendations. It reuses the APT indexes already refreshed
+for Docker; Kubernetes refreshes them after adding its own repository.
+Docker, Podman, Ansible, AWS CLI and the other installer tools remain installed.
+
 ## Bastion preservation
 
 The bastion is the deployment's persistent entry point, not a disposable host.
