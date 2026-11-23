@@ -18,6 +18,9 @@ recommended packages, avoiding the compiler/development toolchain pulled in
 by global pip's recommendations. It reuses the APT indexes already refreshed
 for Docker; Kubernetes refreshes them after adding its own repository.
 Docker, Podman, Ansible, AWS CLI and the other installer tools remain installed.
+The final Caddy repository refresh requires every configured index to succeed
+before recording APT's `update-success-stamp`. The E2E LDAP installer can reuse
+that fresh metadata instead of immediately refreshing the same repositories.
 
 ## Bastion preservation
 

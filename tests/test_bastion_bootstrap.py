@@ -68,6 +68,32 @@ class BastionBootstrapTests(unittest.TestCase):
                                   "python3-venv ca-certificates curl gnupg unzip git jq",
                                   f"install ansible-core=={version}", "install netaddr"])
 
+    def test_final_repository_refresh_marks_fresh_metadata_only_after_success(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-resolute-26.04-server-*"))
+            script = console(
+                f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                directory,
+            )
+            refresh = script.split("> /etc/apt/sources.list.d/caddy-stable.list\n", 1)[1].split(
+                "apt-get install -y caddy\n", 1)[0]
+            refresh = refresh.replace("/var/lib/apt/periodic", str(root / "periodic"))
+            apt = root / "apt-get"
+            apt.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$CALLS"\nexit "$APT_EXIT"\n')
+            apt.chmod(0o755)
+            for status in (100, 0):
+                with self.subTest(status=status):
+                    result = subprocess.run(
+                        ["bash", "-eu", "-c", refresh], capture_output=True, text=True,
+                        env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                             "APT_EXIT": str(status), "CALLS": str(root / "calls")},
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual((root / "periodic/update-success-stamp").is_file(), status == 0)
+                    self.assertIn("APT::Update::Error-Mode=any", (root / "calls").read_text())
+
     def test_aws_cli_v2_is_installed_during_logged_bootstrap(self):
         template = (ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl").read_text()
         install_step = template.index('log "=== Install AWS CLI v2 ==="')

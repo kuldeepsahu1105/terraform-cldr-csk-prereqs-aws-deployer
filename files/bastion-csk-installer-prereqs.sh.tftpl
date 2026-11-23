@@ -231,7 +231,9 @@ curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
   -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
   > /etc/apt/sources.list.d/caddy-stable.list
-apt-get update -y
+apt-get update -y -o APT::Update::Error-Mode=any
+mkdir -p /var/lib/apt/periodic
+touch /var/lib/apt/periodic/update-success-stamp
 apt-get install -y caddy
 install -d -m 0755 /etc/caddy/Caddyfile.d
 cat > /etc/caddy/Caddyfile <<'EOF'
