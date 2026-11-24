@@ -611,7 +611,9 @@ translations, desktop AppStream/icon indexes, and command-not-found indexes.
 The persistent APT settings also apply to later LDAP package installation.
 The normal bootstrap refreshes metadata once after registering repositories;
 an additional refresh is needed only if repository prerequisites are missing.
-Podman and its runtime helpers remain installed. Download speed depends on the
+Podman and its runtime helpers remain installed, including `passt` (which
+provides `pasta` for Podman 5 rootless networking). Bootstrap checks both
+`podman --version` and `pasta --version` before continuing. Download speed depends on the
 host's network; no fixed bootstrap duration is guaranteed. These changes do not
 replay bootstrap or replace existing bastions.
 

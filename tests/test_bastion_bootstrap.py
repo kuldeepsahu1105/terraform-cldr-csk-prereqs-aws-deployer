@@ -143,20 +143,42 @@ class BastionBootstrapTests(unittest.TestCase):
                     directory,
                 )
                 podman_step = script.split('log "=== Install Podman ==="\n', 1)[1].split("# ===", 1)[0]
+                root = Path(directory)
+                (root / "pasta-package").write_text(
+                    '#!/bin/sh\nprintf "PASTA %s\\n" "$*"\nexit "${PASTA_EXIT:-0}"\n')
                 result = subprocess.run(
                     ["bash", "-eu", "-c",
-                     apt_options(script) + 'apt-get(){ printf "APT %s\\n" "$*"; }\n'
+                     apt_options(script) + 'apt-get(){ printf "APT %s\\n" "$*"; '
+                     'for package in "$@"; do if [[ "$package" == passt ]]; then '
+                     '/bin/cp "$PACKAGE" "$BIN/pasta"; /bin/chmod +x "$BIN/pasta"; fi; done; }\n'
                      'podman(){ printf "PODMAN %s\\n" "$*"; }\n'
                      'getent(){ return 2; }\n' + podman_step],
                     capture_output=True, text=True, timeout=10,
+                    env={**os.environ, "PATH": f"{directory}:/usr/bin:/bin",
+                         "PACKAGE": str(root / "pasta-package"), "BIN": directory},
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 lines = result.stdout.splitlines()
                 self.assertEqual(lines, [
                     "APT " + APT_ARGUMENTS + "install -y --no-install-recommends podman netavark aardvark-dns "
-                    "uidmap slirp4netns fuse-overlayfs",
+                    "uidmap slirp4netns fuse-overlayfs passt",
                     "PODMAN --version",
+                    "PASTA --version",
                 ])
+                (root / "pasta").unlink()
+                for command, expected_exit in (
+                    ('apt-get(){ :; }\n', 127),
+                    ('apt-get(){ /bin/cp "$PACKAGE" "$BIN/pasta"; /bin/chmod +x "$BIN/pasta"; }\n', 7),
+                ):
+                    with self.subTest(helper=expected_exit):
+                        result = subprocess.run(
+                            ["bash", "-eu", "-c", apt_options(script) + command +
+                             'podman(){ :; }\ngetent(){ return 2; }\n' + podman_step],
+                            capture_output=True, text=True, timeout=10,
+                            env={**os.environ, "PATH": f"{directory}:/usr/bin:/bin",
+                                 "PACKAGE": str(root / "pasta-package"), "BIN": directory, "PASTA_EXIT": "7"},
+                        )
+                        self.assertEqual(result.returncode, expected_exit, result.stderr)
 
     def test_existing_repository_prerequisites_skip_initial_apt_work(self):
         template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"

@@ -116,8 +116,9 @@ usermod -a -G docker ubuntu
 # Install Podman
 log "=== Install Podman ==="
 apt-get "$${APT_OPTIONS[@]}" install -y --no-install-recommends podman netavark aardvark-dns \
-  uidmap slirp4netns fuse-overlayfs
+  uidmap slirp4netns fuse-overlayfs passt
 podman --version
+pasta --version
 if getent group podman > /dev/null; then
   usermod -a -G podman ubuntu
 fi
