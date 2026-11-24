@@ -603,6 +603,18 @@ The bootstrap installs `python3-venv` for the image's default Python. Ubuntu
 retain Ansible Core 2.17.8. Both AMI and user-data changes are ignored on existing
 instances; choosing a new default does not reinstall or reboot a populated host.
 
+New bastions replace Ubuntu's stock regional EC2 archive URLs with
+`https://archive.ubuntu.com/ubuntu` before the combined repository refresh.
+Custom mirrors, security repositories, suites, components, and signing keys
+are preserved. APT retains package indexes and signature verification but skips
+translations, desktop AppStream/icon indexes, and command-not-found indexes.
+The persistent APT settings also apply to later LDAP package installation.
+The normal bootstrap refreshes metadata once after registering repositories;
+an additional refresh is needed only if repository prerequisites are missing.
+Podman and its runtime helpers remain installed. Download speed depends on the
+host's network; no fixed bootstrap duration is guaranteed. These changes do not
+replay bootstrap or replace existing bastions.
+
 ### Operator IP for SSH/HTTPS
 
 When `bastion_include_current_ip = true`, your public IP is added to the bastion security group. If corporate firewalls block lookup endpoints, set `bastion_operator_public_ip` manually.

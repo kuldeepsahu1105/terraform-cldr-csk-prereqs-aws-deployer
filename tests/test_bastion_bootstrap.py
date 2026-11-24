@@ -43,6 +43,96 @@ def tool_versions():
 
 
 class BastionBootstrapTests(unittest.TestCase):
+    def test_archive_configuration_preserves_custom_sources_and_is_idempotent(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        for release in ("resolute-26.04", "noble-24.04"):
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                versions = tool_versions().replace("var.bastion_image_name", hcl_string(f"ubuntu-{release}-server-*"))
+                script = console(
+                    f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                    directory,
+                )
+                step = script.split('log "=== Configure Ubuntu archive downloads ==="\n', 1)[1].split(
+                    "sudo install -m 0755", 1)[0].replace("/etc/apt", str(root / "apt"))
+                (root / "apt/sources.list.d").mkdir(parents=True)
+                (root / "apt/apt.conf.d").mkdir()
+                legacy = root / "apt/sources.list"
+                legacy.write_text(
+                    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] "
+                    "http://us-east-2.ec2.archive.ubuntu.com/ubuntu/ noble main universe\n"
+                    "deb https://custom.example/ubuntu noble main\n"
+                    "deb http://security.ubuntu.com/ubuntu noble-security main\n"
+                )
+                deb822 = root / "apt/sources.list.d/ubuntu.sources"
+                deb822.write_text(
+                    "Types: deb\nURIs: https://eu-west-1.ec2.archive.ubuntu.com/ubuntu\n"
+                    "Suites: resolute resolute-updates resolute-backports\nComponents: main universe\n"
+                    "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+                )
+                custom = root / "apt/sources.list.d/custom.list"
+                custom_contents = (
+                    "deb https://download.docker.com/linux/ubuntu resolute stable\n"
+                    "deb https://us-east-2.ec2.archive.ubuntu.com/ubuntu-custom resolute main\n"
+                )
+                custom.write_text(custom_contents)
+                # BSD sed on macOS requires an explicit backup suffix; Linux sed does not.
+                sed_shim = 'sed(){ command sed "$@"; }\n'
+                if os.uname().sysname == "Darwin":
+                    sed_shim = 'sed(){ command sed -E -i "" "${@:3}"; }\n'
+                command = 'sudo(){ "$@"; }\nlog(){ :; }\n' + sed_shim + step
+                for run in range(2):
+                    result = subprocess.run(
+                        ["bash", "-euo", "pipefail", "-c", command],
+                        text=True, capture_output=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    contents = {path: path.read_text() for path in (legacy, deb822, custom)}
+                    if run:
+                        self.assertEqual(contents, first_contents)
+                    first_contents = contents
+                self.assertIn("https://archive.ubuntu.com/ubuntu noble main universe", legacy.read_text())
+                self.assertIn("URIs: https://archive.ubuntu.com/ubuntu\n", deb822.read_text())
+                self.assertIn("Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg", deb822.read_text())
+                self.assertIn("http://security.ubuntu.com/ubuntu noble-security main", legacy.read_text())
+                self.assertEqual(custom.read_text(), custom_contents)
+                config = (root / "apt/apt.conf.d/99csk-bootstrap-indexes").read_text()
+                self.assertIn('Acquire::Languages "none";', config)
+                self.assertIn('Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";', config)
+                self.assertIn('Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";', config)
+                self.assertNotRegex(config, r"AllowInsecure|AllowUnauthenticated|Check-Valid-Until|::Packages")
+
+    def test_archive_configuration_failure_stops_before_package_refresh(self):
+        template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            versions = tool_versions().replace("var.bastion_image_name", hcl_string("ubuntu-resolute-26.04-server-*"))
+            script = console(
+                f"templatefile({hcl_string(str(template))}, merge({versions}, {{ccf_dns_install_script = \"\"}}))",
+                directory,
+            )
+            step = script.split('log "=== Configure Ubuntu archive downloads ==="\n', 1)[1].split(
+                "sudo install -m 0755", 1)[0].replace("/etc/apt", str(root / "apt"))
+            (root / "apt").mkdir()
+            (root / "apt/apt.conf.d").mkdir()
+            sed_shim = ""
+            if os.uname().sysname == "Darwin":
+                sed_shim = 'sed(){ command sed -E -i "" "${@:3}"; }\n'
+            for failure in ("grep", "sed", "tee"):
+                with self.subTest(failure=failure):
+                    (root / "apt/sources.list").write_text(
+                        "deb http://us-east-2.ec2.archive.ubuntu.com/ubuntu resolute main\n")
+                    result = subprocess.run(
+                        ["bash", "-euo", "pipefail", "-c",
+                         'sudo(){ "$@"; }\nlog(){ :; }\n' + sed_shim +
+                         f'{failure}(){{ return 7; }}\n' + step +
+                         '\nprintf refreshed > "$MARKER"\n'],
+                        env={**os.environ, "MARKER": str(root / "refreshed")},
+                        text=True, capture_output=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 7, result.stderr)
+                    self.assertFalse((root / "refreshed").exists())
+
     def test_podman_retains_runtime_without_build_and_checkpoint_recommendations(self):
         template = ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl"
         for release in ("resolute-26.04", "noble-24.04"):
@@ -78,7 +168,7 @@ class BastionBootstrapTests(unittest.TestCase):
                     directory,
                 )
                 preparation = script.split('log "=== Prepare APT repositories ==="\n', 1)[1].split(
-                    "sudo install -m 0755", 1)[0]
+                    'log "=== Configure Ubuntu archive downloads ==="', 1)[0]
                 for installed in ("yes", "no", "error"):
                     with self.subTest(installed=installed):
                         result = subprocess.run(
@@ -190,14 +280,22 @@ done
             with self.subTest(installed=installed, status=status), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 (root / "apt/sources.list.d").mkdir(parents=True)
+                (root / "apt/apt.conf.d").mkdir()
+                (root / "apt/sources.list.d/ubuntu.sources").write_text(
+                    "Types: deb\nURIs: http://us-east-2.ec2.archive.ubuntu.com/ubuntu\n"
+                    "Suites: resolute\nComponents: main universe\n"
+                    "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n")
                 (root / "os-release").write_text("VERSION_CODENAME=resolute\n")
                 step = preparation.replace("/etc/apt", str(root / "apt")).replace(
                     "/usr/share/keyrings", str(root / "keyrings")).replace(
                     "/var/lib/apt/periodic", str(root / "periodic")).replace(
                     "/etc/os-release", str(root / "os-release"))
+                sed_shim = ""
+                if os.uname().sysname == "Darwin":
+                    sed_shim = 'sed(){ command sed -E -i "" "${@:3}"; }\n'
                 result = subprocess.run(
                     ["bash", "-euo", "pipefail", "-c", apt_options(script) +
-                     re.search(r"^KUBECTL_MINOR=.*$", script, re.M).group() + "\n" + '''
+                     re.search(r"^KUBECTL_MINOR=.*$", script, re.M).group() + "\n" + sed_shim + '''
 log(){ :; }
 sudo(){ "$@"; }
 dpkg-query(){ [[ "$INSTALLED" != yes ]] || printf "install ok installed"; }
@@ -210,6 +308,10 @@ gpg(){
 apt-get(){
   printf "%s\\n" "$*" >> "$CALLS"
   if [[ " $* " == *" update "* ]]; then
+    if [[ -s "$REPOSITORIES/docker.list" ]]; then
+      grep -Fq "URIs: https://archive.ubuntu.com/ubuntu" "$REPOSITORIES/ubuntu.sources"
+      grep -Fq 'Acquire::Languages "none";' "$REPOSITORIES/../apt.conf.d/99csk-bootstrap-indexes"
+    fi
     for repo in docker kubernetes caddy-stable; do
       if [[ -s "$REPOSITORIES/$repo.list" ]]; then echo "$repo" >> "$EVENTS"; fi
     done
@@ -234,6 +336,8 @@ apt-get(){
                 if status == 0:
                     for repository in (root / "apt/sources.list.d").glob("*.list"):
                         self.assertEqual(len(repository.read_text().splitlines()), 1)
+                    self.assertIn("https://archive.ubuntu.com/ubuntu",
+                                  (root / "apt/sources.list.d/ubuntu.sources").read_text())
                 calls = (root / "calls").read_text().splitlines()
                 installs = [call for call in calls if " install " in f" {call} "]
                 self.assertEqual(installs, [
