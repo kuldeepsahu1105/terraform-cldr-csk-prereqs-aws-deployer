@@ -196,6 +196,24 @@ resource "aws_iam_role_policy" "bastion_route53_read" {
           "route53:ChangeResourceRecordSetsActions" = "false"
         }
       }
+      }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
+      Effect   = "Allow"
+      Action   = ["route53:ChangeResourceRecordSets"]
+      Resource = var.route53_hosted_zone_arns
+      Condition = {
+        "ForAllValues:StringEquals" = {
+          "route53:ChangeResourceRecordSetsActions"     = ["DELETE"]
+          "route53:ChangeResourceRecordSetsRecordTypes" = ["AAAA"]
+        }
+        Null = {
+          "route53:ChangeResourceRecordSetsActions"     = "false"
+          "route53:ChangeResourceRecordSetsRecordTypes" = "false"
+        }
+      }
+      }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
+      Effect   = "Allow"
+      Action   = ["route53:GetChange"]
+      Resource = "arn:aws:route53:::change/*"
     }])
   })
 }

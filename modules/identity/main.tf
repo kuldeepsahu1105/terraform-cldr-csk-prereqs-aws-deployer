@@ -485,11 +485,17 @@ data "aws_iam_policy_document" "ccf_restricted_route53" {
       "route53:DeleteHostedZone",
       "route53:GetHostedZone",
       "route53:ListResourceRecordSets",
-      "route53:ChangeResourceRecordSets",
-      "route53:GetChange"
+      "route53:ChangeResourceRecordSets"
     ]
 
     resources = local.route53_zone_arns
+  }
+
+  statement {
+    sid       = "WaitForRoute53Reconciliation"
+    effect    = "Allow"
+    actions   = ["route53:GetChange"]
+    resources = ["arn:aws:route53:::change/*"]
   }
 
   statement {

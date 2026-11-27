@@ -675,6 +675,21 @@ provisioning identity to update IAM; pulling this code does not change live gran
 Resolve unexpected infrastructure changes before applying. The read grant itself
 does not repair missing private DNS records or prove workload recovery.
 
+The IAM model lives in `modules/identity`: its restricted installer-user Route53
+policy includes zone-scoped record operations and separate read-only
+`route53:GetChange` on `arn:aws:route53:::change/*`. GetChange cannot use hosted-zone
+ARNs; listing VPC shadow zones and waiting for `INSYNC` are not record writes.
+The Terraform-managed bastion SSM policy grants the same reconciliation reads
+when configured zones are present. Its existing CREATE/UPSERT grant remains;
+a separate zone-scoped statement permits **DELETE of AAAA only**, for unusable
+IPv6 aliases on verified IPv4 NLBs, not A/CNAME deletion or foreign zones.
+The E2E helper submits writes and stale-AAAA deletions separately because Route53
+IAM action/type conditions apply to the whole change batch.
+Both fresh installs and reruns receive these grants through Terraform; existing
+IAM still requires a reviewed plan/apply with the provisioning identity. Kubernetes
+trust-manager permissions and external AI-provider credentials are not AWS
+Route53 grants and are not fabricated by this policy.
+
 ---
 
 ## Hosted CCF cloud credentials

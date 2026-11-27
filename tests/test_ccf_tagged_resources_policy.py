@@ -77,8 +77,32 @@ class Route53DiscoveryPolicyTests(unittest.TestCase):
         writes = [item for item in statements if "route53:ChangeResourceRecordSets" in item]
         self.assertEqual(len(writes), 1)
         self.assertRegex(writes[0], r"resources\s*=\s*local\.route53_zone_arns")
+        self.assertNotIn("route53:GetChange", writes[0])
         attachment = block(source, 'resource "aws_iam_user_policy_attachment" "ccf_restricted_route53"')
         self.assertRegex(attachment, r"policy_arn\s*=\s*aws_iam_policy\.ccf_restricted_route53\[0\]\.arn")
+
+    def test_evaluated_iam_model_completion_read_uses_change_not_zone_arns(self):
+        source = (ROOT / "modules/identity/main.tf").read_text()
+        policy = block(source, 'data "aws_iam_policy_document" "ccf_restricted_route53"')
+        statements = re.findall(r"statement\s*\{([^{}]*)\}", policy)
+        with tempfile.TemporaryDirectory(prefix="identity-route53-policy-") as directory:
+            Path(directory, "main.tf").write_text(
+                'locals {\nroute53_zone_arns = ["arn:aws:route53:::hostedzone/ZPRIVATE"]\n'
+                'policy = jsonencode({Statement = [' +
+                ",".join("{" + statement + "}" for statement in statements) + ']})\n}\n')
+            result = subprocess.run(
+                [os.environ.get("TF", "terraform"), "console", "-no-color"],
+                input="local.policy\n", text=True, capture_output=True, cwd=directory,
+                env={**os.environ, "CHECKPOINT_DISABLE": "1", "TF_IN_AUTOMATION": "1"},
+                timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            evaluated = json.loads(json.loads(result.stdout))["Statement"]
+            reads = [item for item in evaluated if "route53:GetChange" in item["actions"]]
+            self.assertEqual(len(reads), 1)
+            self.assertEqual(reads[0]["actions"], ["route53:GetChange"])
+            self.assertEqual(reads[0]["resources"], ["arn:aws:route53:::change/*"])
+            writes = [item for item in evaluated if "route53:ChangeResourceRecordSets" in item["actions"]]
+            self.assertEqual(writes[0]["resources"], ["arn:aws:route53:::hostedzone/ZPRIVATE"])
 
     def test_evaluated_bastion_policy_keeps_writes_scoped(self):
         source = (ROOT / "modules/bastion/main.tf").read_text()
@@ -105,12 +129,16 @@ class Route53DiscoveryPolicyTests(unittest.TestCase):
                 self.assertEqual(set(discovery[0]["Action"]), self.discovery_actions)
                 self.assertEqual(discovery[0]["Effect"], "Allow")
                 scoped = [item for item in evaluated["Statement"] if item["Resource"] != "*"]
-                self.assertEqual(len(scoped), 2 if zones else 0)
+                self.assertEqual(len(scoped), 4 if zones else 0)
                 for statement in scoped:
-                    self.assertEqual(statement["Resource"], zones)
+                    if statement["Action"] == ["route53:GetChange"]:
+                        self.assertEqual(statement["Resource"], "arn:aws:route53:::change/*")
+                        self.assertEqual(statement["Effect"], "Allow")
+                    else:
+                        self.assertEqual(statement["Resource"], zones)
                 writes = [item for item in scoped if "route53:ChangeResourceRecordSets" in item["Action"]]
                 if zones:
-                    self.assertEqual(len(writes), 1)
+                    self.assertEqual(len(writes), 2)
                     self.assertEqual(
                         writes[0]["Condition"]["ForAllValues:StringEquals"]["route53:ChangeResourceRecordSetsActions"],
                         ["CREATE", "UPSERT"],
@@ -118,6 +146,16 @@ class Route53DiscoveryPolicyTests(unittest.TestCase):
                     self.assertEqual(
                         writes[0]["Condition"]["Null"]["route53:ChangeResourceRecordSetsActions"], "false",
                     )
+                    self.assertEqual(writes[1]["Condition"], {
+                        "ForAllValues:StringEquals": {
+                            "route53:ChangeResourceRecordSetsActions": ["DELETE"],
+                            "route53:ChangeResourceRecordSetsRecordTypes": ["AAAA"],
+                        },
+                        "Null": {
+                            "route53:ChangeResourceRecordSetsActions": "false",
+                            "route53:ChangeResourceRecordSetsRecordTypes": "false",
+                        },
+                    })
 
 
 if __name__ == "__main__":
