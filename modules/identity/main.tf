@@ -498,7 +498,8 @@ data "aws_iam_policy_document" "ccf_restricted_route53" {
 
     actions = [
       "route53:ListHostedZones",
-      "route53:ListHostedZonesByName"
+      "route53:ListHostedZonesByName",
+      "route53:ListHostedZonesByVPC"
     ]
 
     resources = ["*"]

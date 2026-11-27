@@ -950,6 +950,13 @@ When `bastion_ssm_only = true`, SSH key pair and ingress rules are skipped — u
 
 When `bastion_enable_ssm = true` (default), the bastion receives an IAM instance profile with `AmazonSSMManagedInstanceCore`, Route 53 zone discovery, and reads and CREATE/UPSERT record changes scoped to the configured hosted zones. It also permits `elasticloadbalancing:DescribeLoadBalancers` and `ec2:DescribeInstances` on `*` for load balancer and instance discovery. These actions are read-only and do not permit resource changes. Existing deployments need a reviewed Terraform plan and apply to update the role.
 
+Route 53 discovery includes `ListHostedZones`, `ListHostedZonesByName`, and
+`ListHostedZonesByVPC` on `*`, also granted to the restricted installer user when
+its managed policies are enabled. These APIs require unscoped resources, but the
+grant adds no record-write or VPC-association rights. Use VPC-zone discovery when
+public DNS resolves but the VPC resolver returns NXDOMAIN; inspect the actual
+private-zone association or Resolver rule before any targeted DNS repair.
+
 ```bash
 terraform output -raw bastion_ssm_connect_command
 # or

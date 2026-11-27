@@ -178,7 +178,7 @@ resource "aws_iam_role_policy" "bastion_route53_read" {
     Version = "2012-10-17"
     Statement = concat([{
       Effect   = "Allow"
-      Action   = ["route53:ListHostedZones", "route53:ListHostedZonesByName"]
+      Action   = ["route53:ListHostedZones", "route53:ListHostedZonesByName", "route53:ListHostedZonesByVPC"]
       Resource = "*"
       }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
       Effect   = "Allow"

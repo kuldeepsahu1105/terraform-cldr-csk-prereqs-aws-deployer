@@ -664,6 +664,17 @@ The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **poli
 
 When zones are not created here, set `existing_public_hosted_zone_id` and `existing_private_hosted_zone_id` for the Route 53 policy scope.
 
+The restricted user's Route 53 policy and the enabled bastion SSM role both allow
+`ListHostedZones`, `ListHostedZonesByName`, and `ListHostedZonesByVPC`. These explicit
+read-only discovery actions use `Resource = "*"` because the APIs do not support
+hosted-zone resource scoping. Record reads/writes retain their existing configured
+zone scope; this does not grant new DNS mutation or VPC-association permissions.
+`ListHostedZonesByVPC` supports diagnosing a private zone masking a working public
+record. Existing stacks require a reviewed Terraform plan/apply with the intended
+provisioning identity to update IAM; pulling this code does not change live grants.
+Resolve unexpected infrastructure changes before applying. The read grant itself
+does not repair missing private DNS records or prove workload recovery.
+
 ---
 
 ## Hosted CCF cloud credentials
