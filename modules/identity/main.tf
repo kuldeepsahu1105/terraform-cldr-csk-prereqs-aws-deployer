@@ -484,6 +484,7 @@ data "aws_iam_policy_document" "ccf_restricted_route53" {
     actions = [
       "route53:DeleteHostedZone",
       "route53:GetHostedZone",
+      "route53:ListTagsForResource",
       "route53:ListResourceRecordSets",
       "route53:ChangeResourceRecordSets"
     ]

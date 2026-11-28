@@ -182,7 +182,7 @@ resource "aws_iam_role_policy" "bastion_route53_read" {
       Resource = "*"
       }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
       Effect   = "Allow"
-      Action   = ["route53:GetHostedZone", "route53:ListResourceRecordSets"]
+      Action   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ListTagsForResource"]
       Resource = var.route53_hosted_zone_arns
       }], length(var.route53_hosted_zone_arns) == 0 ? [] : [{
       Effect   = "Allow"

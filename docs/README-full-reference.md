@@ -956,6 +956,8 @@ its managed policies are enabled. These APIs require unscoped resources, but the
 grant adds no record-write or VPC-association rights. Use VPC-zone discovery when
 public DNS resolves but the VPC resolver returns NXDOMAIN; inspect the actual
 private-zone association or Resolver rule before any targeted DNS repair.
+Both policies also allow `ListTagsForResource` on configured hosted zones only;
+this is read-only and does not permit changing tags.
 
 ```bash
 terraform output -raw bastion_ssm_connect_command

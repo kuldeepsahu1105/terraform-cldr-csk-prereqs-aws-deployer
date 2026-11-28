@@ -680,7 +680,10 @@ policy includes zone-scoped record operations and separate read-only
 `route53:GetChange` on `arn:aws:route53:::change/*`. GetChange cannot use hosted-zone
 ARNs; listing VPC shadow zones and waiting for `INSYNC` are not record writes.
 The Terraform-managed bastion SSM policy grants the same reconciliation reads
-when configured zones are present. Its existing CREATE/UPSERT grant remains;
+when configured zones are present. Both policies also grant
+`route53:ListTagsForResource` on the configured hosted zones for CCF DNS
+operations; they do not grant tag changes or access to other zones.
+Its existing CREATE/UPSERT grant remains;
 a separate zone-scoped statement permits **DELETE of AAAA only**, for unusable
 IPv6 aliases on verified IPv4 NLBs, not A/CNAME deletion or foreign zones.
 The E2E helper submits writes and stale-AAAA deletions separately because Route53

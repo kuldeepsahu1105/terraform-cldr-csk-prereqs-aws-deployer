@@ -103,6 +103,9 @@ class Route53DiscoveryPolicyTests(unittest.TestCase):
             self.assertEqual(reads[0]["resources"], ["arn:aws:route53:::change/*"])
             writes = [item for item in evaluated if "route53:ChangeResourceRecordSets" in item["actions"]]
             self.assertEqual(writes[0]["resources"], ["arn:aws:route53:::hostedzone/ZPRIVATE"])
+            tag_reads = [item for item in evaluated if "route53:ListTagsForResource" in item["actions"]]
+            self.assertEqual(len(tag_reads), 1)
+            self.assertEqual(tag_reads[0]["resources"], ["arn:aws:route53:::hostedzone/ZPRIVATE"])
 
     def test_evaluated_bastion_policy_keeps_writes_scoped(self):
         source = (ROOT / "modules/bastion/main.tf").read_text()
@@ -136,6 +139,10 @@ class Route53DiscoveryPolicyTests(unittest.TestCase):
                         self.assertEqual(statement["Effect"], "Allow")
                     else:
                         self.assertEqual(statement["Resource"], zones)
+                tag_reads = [item for item in scoped if "route53:ListTagsForResource" in item["Action"]]
+                self.assertEqual(len(tag_reads), 1 if zones else 0)
+                if zones:
+                    self.assertEqual(tag_reads[0]["Resource"], zones)
                 writes = [item for item in scoped if "route53:ChangeResourceRecordSets" in item["Action"]]
                 if zones:
                     self.assertEqual(len(writes), 2)
