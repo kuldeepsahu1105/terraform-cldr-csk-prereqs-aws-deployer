@@ -2,6 +2,11 @@
 
 This directory contains portable Grafana dashboards for monitoring the Cloudera platform.
 
+## Table of contents
+
+- [Prerequisites](#prerequisites)
+- [Import through the Grafana UI](#import-through-the-grafana-ui)
+
 ## Prerequisites
 
 The [Cloudera platform overview](cloudera-platform-overview.json) dashboard requires:

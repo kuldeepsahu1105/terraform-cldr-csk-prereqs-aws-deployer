@@ -146,70 +146,24 @@ The root module keeps the public contract and composes focused child modules. `m
 preserves all previous resource addresses during upgrades.
 
 ```mermaid
-flowchart TB
-    subgraph External["External connectivity"]
-        Internet(["Internet"])
-        VPN(["VPN / DirectConnect"])
-    end
-
-    subgraph TFModule["Terraform root module"]
-        direction TB
-        MAIN["main.tf<br/>stable root composition"]
-        NETWORK["modules/network<br/>VPC · subnets · routing · intra-cluster SG"]
-        S3_TF["modules/storage<br/>S3 bucket · versioning · lifecycle"]
-        BASTION_TF["modules/bastion<br/>EC2 · key pair · SSH/SSM · operator IP"]
-        EFS_TF["modules/efs<br/>EFS · NFS SG · mount targets"]
-        IAM_TF["modules/identity<br/>IAM user · scoped policies · CSV export"]
-        R53_TF["modules/dns<br/>zones · delegation · ACM validation"]
-        JSON_TF["prereqs_json.tf<br/>local csk-prereqs.json export"]
-        COST_TF["cost_report.tf<br/>local cost-report.txt · regional pricing"]
-    end
-
-    subgraph VPC["AWS VPC (new or existing_vpc_id)"]
-        direction TB
-
-        subgraph PublicTier["Public tier — optional<br/>(create_public_subnet = true)"]
-            IGW["Internet Gateway"]
-            PUB["Public subnet(s)<br/>map_public_ip_on_launch = true"]
-            NAT["NAT Gateway + EIP<br/>(one per public subnet)"]
-            BASTION["Bastion EC2<br/>(create_bastion = true)<br/>bastion SG + intra-cluster SG"]
-        end
-
-        subgraph PrivateTier["Private tier — always created"]
-            PRIV["Private subnet(s)<br/>tag: kubernetes.io/role/internal-elb=1"]
-            INTRA_SG["Intra-cluster security group<br/>self-referencing ingress"]
-            WORKERS["CSK / CCF worker nodes<br/>(downstream installers)"]
-        end
-
-        subgraph OptionalServices["Optional services"]
-            EFS["EFS + mount targets<br/>(create_efs = true)"]
-            S3["S3 bucket {prefix}-{name}<br/>(create_s3_bucket = true)"]
-            R53P["Public hosted zone<br/>{prefix}.{parent}"]
-            R53V["Private hosted zone<br/>VPC-associated"]
-        end
-    end
-
-    MAIN --> NETWORK --> VPC
-    S3_TF -.-> S3
-    BASTION_TF -.-> BASTION
-    EFS_TF -.-> EFS
-    IAM_TF -.-> S3
-    IAM_TF -.-> R53P
-    IAM_TF -.-> R53V
-    R53_TF -.-> R53P
-    R53_TF -.-> R53V
-    R53_TF -.-> R53P
-
-    Internet --> IGW
-    IGW --> PUB
-    PUB --> NAT
-    NAT -->|"0.0.0.0/0 outbound<br/>(image pulls, etc.)"| PRIV
-    BASTION -->|"SSH / kubectl"| WORKERS
-    INTRA_SG -.-> WORKERS
-    VPN -->|"private routing<br/>(no public tier needed)"| PRIV
-    WORKERS --- EFS
-    PRIV --- WORKERS
+flowchart LR
+    Root["Terraform root"] --> Network["Network module"]
+    Network --> VPC["New or existing VPC"]
+    VPC --> Private["Private subnets, route tables and intra-cluster SG"]
+    Network -.-> Public["Optional public subnets, IGW and NAT"]
+    Public -.-> Bastion["Optional bastion"]
+    Root -.-> EFS["Optional EFS and private subnet mount targets"]
+    Root -.-> S3["Optional S3 bucket"]
+    Root -.-> IAM["Optional IAM user and policies"]
+    Root -.-> DNS["Optional Route 53 zones, delegation and ACM"]
+    Root -.-> Hosted["Optional hosted CCF credential handoff"]
+    Root -.-> Outputs["Outputs and optional local exports"]
+    Outputs -.-> Installers["Downstream installers"]
 ```
+
+Dashed links represent conditional resources or handoffs; installers and their
+workloads are outside this module. See the [main architecture diagram](../README.md#aws-infrastructure-what-terraform-builds)
+for the optional outbound network path.
 
 ### Resource relationships
 

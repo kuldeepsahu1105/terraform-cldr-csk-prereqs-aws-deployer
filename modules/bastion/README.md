@@ -1,5 +1,9 @@
 # Bastion bootstrap
 
+## Table of contents
+
+- [Bastion preservation](#bastion-preservation)
+
 The bastion receives compressed user data containing the CSK installer
 prerequisites and, by default, the CCF DNS toolkit. The EC2 user-data limit is
 16 KiB after Base64 decoding; the module rejects a larger compressed payload.

@@ -3,6 +3,15 @@
 These scripts manage CCF and AWC Route53 records and generate bastion Caddy
 snippets. They are manual operator tools and are not invoked by Terraform.
 
+## Table of contents
+
+- [Ownership boundary](#ownership-boundary)
+- [Credentials and requirements](#credentials-and-requirements)
+- [Execution order](#execution-order)
+- [Where to run each step](#where-to-run-each-step)
+- [Examples](#examples)
+- [Optional external-dns values](#optional-external-dns-values)
+
 ## Ownership boundary
 
 Choose exactly one lifecycle owner for each hosted zone and record:
@@ -74,6 +83,24 @@ app, api, hub, grafana, prometheus, eks-proxy, tekton, agent, and storybook.
 Unlike those scripts, the sync scripts take deployment values as parameters
 and verify upstream TLS by default; use
 `--tls-insecure-skip-verify` only when explicitly necessary.
+
+```mermaid
+flowchart TD
+    Owner{"Who owns these zones<br/>and records?"}
+    Owner -->|Terraform| Terraform["Use Terraform; do not run scripts<br/>against managed records"]
+    Owner -->|Scripts| Zones["Identify or create zones<br/>and parent delegation"]
+    Zones --> Install["Install CCF; obtain bastion IP<br/>and internal NLB DNS"]
+    Install --> Preview["Preview record and Caddy changes<br/>with dry-run"]
+    Preview --> Review{"Review and authorize writes"}
+    Review -->|approved| Private["Sync private aliases to NLB"]
+    Private --> Public["Sync public records and<br/>generate Caddy snippets"]
+    Public --> AWC["Optional AWC records and snippets"]
+    AWC --> Verify["Verify DNS, upstream and logs"]
+```
+
+The diagram describes the script-owned path, not an automatic Terraform step.
+Zone creation requires `--yes`; record sync writes when `--dry-run` is omitted.
+Dry runs query AWS but do not write records, write Caddy files, or reload Caddy.
 
 ## Where to run each step
 

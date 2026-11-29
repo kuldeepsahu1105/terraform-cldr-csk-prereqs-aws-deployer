@@ -6,6 +6,15 @@ Python 3.9+ standard library is sufficient; no cloud permissions are needed to r
 the reporter. Saved Terraform JSON can contain secrets. Keep all input files and
 reports private; the command writes reports with mode `0600`.
 
+## Table of contents
+
+- [Exact commands and artifacts](#exact-commands-and-artifacts)
+- [Scenario keys](#scenario-keys-cost-inputscoetest-configjson)
+- [Recorded pricing envelope](#recorded-pricing-envelope)
+- [Recorded billed-cost envelope](#recorded-billed-cost-envelope)
+- [JSON/CSV/TXT interface and reconciliation](#jsoncsvtxt-interface-and-reconciliation)
+- [Compatibility and limits](#compatibility-and-limits)
+
 ## Exact commands and artifacts
 
 From this repository, using a saved Terraform plan/state JSON and previously
