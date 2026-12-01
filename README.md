@@ -50,6 +50,8 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
 | Import the Grafana monitoring dashboard | [Grafana dashboards](#grafana-dashboards) |
 | Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
+| End-to-end automation, validation, teardown and coverage | [AWS provisioning runbook](docs/provisioning-runbook.md) |
+| AWS Console / CLI creation with copy/paste inputs | [Manual creation runbook](docs/manual-creation.md) |
 | Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |
 
 ---
@@ -959,6 +961,10 @@ make destroy PREFIX=<name>
 make list-prefixes             # saved tfvars + workspaces
 make help / make help-more
 ```
+
+For orphaned AWS resources when normal teardown is unavailable, see
+[emergency prefix cleanup](docs/cleanup-prefix.md). The script previews by default
+and requires explicit confirmation before permanently deleting resources and data.
 
 **Direct Terraform** (per-prefix workspace — same isolation as Make):
 

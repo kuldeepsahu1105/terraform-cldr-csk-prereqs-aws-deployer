@@ -26,4 +26,7 @@ override.tf.json
 *-cost-report-v1.json
 *-cost-report-v1.txt
 cost-inputs/
+manual-inputs/
+*.plan
+*-cleanup-preview.txt
 __pycache__/
