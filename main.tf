@@ -90,8 +90,8 @@ module "bastion" {
   bastion_use_eip                 = var.bastion_use_eip
   bastion_image_name              = var.bastion_image_name
   bastion_image_owner             = var.bastion_image_owner
-  bastion_apt_archive_mirrors      = var.bastion_apt_archive_mirrors
-  bastion_apt_security_mirrors     = var.bastion_apt_security_mirrors
+  bastion_apt_archive_mirrors     = var.bastion_apt_archive_mirrors
+  bastion_apt_security_mirrors    = var.bastion_apt_security_mirrors
   bastion_ssh_private_key_file    = var.bastion_ssh_private_key_file
   bastion_ssh_allowed_cidrs       = var.bastion_ssh_allowed_cidrs
   bastion_include_current_ip      = var.bastion_include_current_ip

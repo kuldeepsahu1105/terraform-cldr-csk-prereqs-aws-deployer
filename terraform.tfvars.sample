@@ -2,7 +2,7 @@
 ### Update prefix and aws_region before running Terraform.
 ### Keep the same prefix for every CSK, CCF, and AWC resource in this deployment.
 
-prefix     = "phnxai" # Required: 4-10 characters; resources use the <prefix>-* naming convention.
+prefix     = "<PREFIX>" # Required: 4-10 characters; replace every <PLACEHOLDER> before use.
 aws_region = "us-east-1"
 
 ### Update tags as needed. Owner defaults elsewhere to "coe-pse-apac" when not supplied in this map.
@@ -18,7 +18,7 @@ tags = {
 
 # vpc_name = "csk01-csk-vpc" # Optional override; empty/commented uses "<prefix>-csk-vpc" in create mode.
 create_vpc = true
-# existing_vpc_id = "vpc-0fa61e54400f2c173" # Required only when create_vpc = false; must be empty otherwise.
+# existing_vpc_id = "<EXISTING_VPC_ID>" # Required only when create_vpc = false; must be empty otherwise.
 vpc_cidr = "10.0.0.0/16" # Used only when create_vpc = true.
 
 ## Private network infrastructure
@@ -102,7 +102,7 @@ create_bastion = true
 bastion_ssh_private_key_file = null
 
 ### Restrict SSH/HTTPS access to trusted CIDRs. An empty list means 0.0.0.0/0 and is not recommended.
-bastion_ssh_allowed_cidrs = ["137.83.231.109/32", "137.83.231.11/32", "208.127.31.110/32", "208.127.31.11/32", "139.180.248.227/32"]
+bastion_ssh_allowed_cidrs = ["<BASTION_SSH_CIDR>"]
 
 ### Keep true to add the current operator public IP at apply time.
 ### If live IP services are blocked, uncomment bastion_operator_public_ip and set the address explicitly.
@@ -185,7 +185,7 @@ create_efs = true
 
 ## Route 53 hosted zones and ACM (optional)
 ### Set parent_hosted_zone to the existing public parent domain used for delegation.
-parent_hosted_zone = "clouderapartners.click"
+parent_hosted_zone = "<PARENT_HOSTED_ZONE>"
 
 ### Public hosted zone choices:
 ### - Create mode: keep create_public_hosted_zone = true; existing_public_hosted_zone_id is ignored.
@@ -208,5 +208,5 @@ create_acm_certificate = false
 create_private_hosted_zone = true
 
 ### Uncomment only for the corresponding reuse mode. Placeholder IDs are not usable hosted zone IDs.
-# existing_public_hosted_zone_id  = "ZREPLACEPUBLICHOSTEDZONEIDHERE"
-# existing_private_hosted_zone_id = "ZREPLACEPRIVATEHOSTEDZONEIDHERE"
+# existing_public_hosted_zone_id  = "<EXISTING_PUBLIC_HOSTED_ZONE_ID>"
+# existing_private_hosted_zone_id = "<EXISTING_PRIVATE_HOSTED_ZONE_ID>"
