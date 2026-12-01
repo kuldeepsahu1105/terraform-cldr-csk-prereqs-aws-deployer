@@ -69,11 +69,16 @@ class BastionBootstrapTests(unittest.TestCase):
                     "Types: deb\nURIs: https://eu-west-1.ec2.archive.ubuntu.com/ubuntu\n"
                     "Suites: resolute resolute-updates resolute-backports\nComponents: main universe\n"
                     "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
+                    "\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu/\n"
+                    "Suites: resolute-security\nComponents: main universe\n"
+                    "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n"
                 )
                 custom = root / "apt/sources.list.d/custom.list"
                 custom_contents = (
                     "deb https://download.docker.com/linux/ubuntu resolute stable\n"
                     "deb https://us-east-2.ec2.archive.ubuntu.com/ubuntu-custom resolute main\n"
+                    "deb http://security.ubuntu.com/ubuntu-custom resolute-security main\n"
+                    "deb http://custom.example/ubuntu resolute-security main\n"
                 )
                 custom.write_text(custom_contents)
                 # BSD sed on macOS requires an explicit backup suffix; Linux sed does not.
@@ -94,7 +99,9 @@ class BastionBootstrapTests(unittest.TestCase):
                 self.assertIn("https://archive.ubuntu.com/ubuntu noble main universe", legacy.read_text())
                 self.assertIn("URIs: https://archive.ubuntu.com/ubuntu\n", deb822.read_text())
                 self.assertIn("Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg", deb822.read_text())
-                self.assertIn("http://security.ubuntu.com/ubuntu noble-security main", legacy.read_text())
+                self.assertIn("https://security.ubuntu.com/ubuntu noble-security main", legacy.read_text())
+                self.assertIn("URIs: https://security.ubuntu.com/ubuntu\nSuites: resolute-security",
+                              deb822.read_text())
                 self.assertEqual(custom.read_text(), custom_contents)
                 config = (root / "apt/apt.conf.d/99csk-bootstrap-indexes").read_text()
                 self.assertIn('Acquire::Languages "none";', config)

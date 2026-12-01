@@ -63,18 +63,21 @@ if [[ "$bootstrap_prereqs_missing" == 1 ]]; then
 fi
 log "=== Configure Ubuntu archive downloads ==="
 ubuntu_mirror_pattern='https?://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
+ubuntu_security_pattern='http://security\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
 ubuntu_sources_changed=0
 for source_file in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
   [[ -f "$source_file" ]] || continue
-  if grep -Eq "$ubuntu_mirror_pattern" "$source_file"; then
-    sudo sed -E -i "s#$ubuntu_mirror_pattern#https://archive.ubuntu.com/ubuntu\\1#g" "$source_file"
+  if grep -Eq "$ubuntu_mirror_pattern|$ubuntu_security_pattern" "$source_file"; then
+    sudo sed -E -i \
+      -e "s#$ubuntu_mirror_pattern#https://archive.ubuntu.com/ubuntu\\1#g" \
+      -e "s#$ubuntu_security_pattern#https://security.ubuntu.com/ubuntu\\1#g" "$source_file"
     ubuntu_sources_changed=$((ubuntu_sources_changed + 1))
   else
     grep_status=$?
     [[ "$grep_status" == 1 ]] || exit "$grep_status"
   fi
 done
-log "Ubuntu stock EC2 mirror replaced in $ubuntu_sources_changed source files; custom and security repositories retained."
+log "Ubuntu stock archive/security URLs updated in $ubuntu_sources_changed source files; custom repositories and security suites retained."
 sudo tee /etc/apt/apt.conf.d/99csk-bootstrap-indexes >/dev/null <<'APT_INDEXES'
 Acquire::Languages "none";
 Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";

@@ -589,10 +589,15 @@ instances; choosing a new default does not reinstall or reboot a populated host.
 
 New bastions replace Ubuntu's stock regional EC2 archive URLs with
 `https://archive.ubuntu.com/ubuntu` before the combined repository refresh.
-Custom mirrors, security repositories, suites, components, and signing keys
-are preserved. APT retains package indexes and signature verification but skips
+The stock `http://security.ubuntu.com/ubuntu` URL is upgraded to HTTPS as well;
+its security suite is not redirected to the main archive. Custom mirrors,
+suites, components, and signing keys are preserved. APT retains package indexes
+and signature verification but skips
 translations, desktop AppStream/icon indexes, and command-not-found indexes.
 The persistent APT settings also apply to later LDAP package installation.
+HTTPS transport does not provide repository failover: an upstream outage still
+stops bootstrap. Existing bastions retain their original user data; replacing
+only `null_resource.bastion_ready` repeats the check, not the failed bootstrap.
 The normal bootstrap refreshes metadata once after registering repositories;
 an additional refresh is needed only if repository prerequisites are missing.
 Podman and its runtime helpers remain installed, including `passt` (which
