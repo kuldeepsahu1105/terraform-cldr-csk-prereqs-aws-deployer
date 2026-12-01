@@ -87,6 +87,8 @@ locals {
     "${var.root_path}/files/bastion-csk-installer-prereqs.sh.tftpl",
     merge(local.bastion_tool_versions, {
       ccf_dns_install_script = local.ccf_dns_install_script
+      apt_archive_mirrors    = var.bastion_apt_archive_mirrors
+      apt_security_mirrors   = var.bastion_apt_security_mirrors
     })
   )
   bastion_user_data_base64 = base64gzip(local.bastion_user_data)

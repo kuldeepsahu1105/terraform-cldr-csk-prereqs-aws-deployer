@@ -84,6 +84,14 @@ create_public_subnet = true
 
 create_bastion = true
 
+### Native APT failover is automatic for NEW bastions, for metadata AND packages.
+### Unset uses these ordered defaults; uncomment only to override. Explicit [] disables
+### that list's failover. Custom/third-party sources and signature checks are retained.
+### Override only with trusted mirrors serving the selected release/architecture and,
+### for security, <codename>-security. No probes or extra APT refreshes are introduced.
+# bastion_apt_archive_mirrors = ["https://archive.ubuntu.com/ubuntu", "https://azure.archive.ubuntu.com/ubuntu"]
+# bastion_apt_security_mirrors = ["https://security.ubuntu.com/ubuntu", "https://azure.archive.ubuntu.com/ubuntu"]
+
 # The default allocates a stable Elastic IP for the bastion; set false to use an auto-assigned public IP.
 # bastion_use_eip = true
 

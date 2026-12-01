@@ -195,6 +195,26 @@ variable "bastion_image_name" {
   default     = "ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*"
 }
 
+variable "bastion_apt_archive_mirrors" {
+  type        = list(string)
+  description = "Ordered Ubuntu archive repository URLs. Automatic failover defaults to the stock archive followed by Azure. An explicit empty list disables failover."
+  default = [
+    "https://archive.ubuntu.com/ubuntu",
+    "https://azure.archive.ubuntu.com/ubuntu",
+  ]
+  nullable = false
+}
+
+variable "bastion_apt_security_mirrors" {
+  type        = list(string)
+  description = "Ordered Ubuntu security repository URLs. Automatic failover defaults to the stock security host followed by Azure. An explicit empty list disables failover."
+  default = [
+    "https://security.ubuntu.com/ubuntu",
+    "https://azure.archive.ubuntu.com/ubuntu",
+  ]
+  nullable = false
+}
+
 variable "bastion_image_owner" {
   type        = string
   description = "AWS account ID that owns the bastion AMI. The default is Canonical."

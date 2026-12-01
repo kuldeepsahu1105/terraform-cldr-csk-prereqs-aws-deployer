@@ -83,7 +83,9 @@ ASSERTIONS
   }
 """,
         )
-        if not destructive and "bastion_image_name" in changes:
+        if not destructive and any(key in changes for key in (
+            "bastion_image_name", "bastion_apt_archive_mirrors", "bastion_apt_security_mirrors",
+        )):
             fixture = fixture.replace(
                 '    error_message = "A newly discovered AMI must not replace the populated bastion."',
                 '    error_message = "A newly discovered AMI must not replace the populated bastion."\n'
@@ -135,6 +137,12 @@ ASSERTIONS
 
     def test_ubuntu_2604_and_new_bootstrap_preserve_existing_bastion(self):
         self.exercise({"bastion_image_name": "ubuntu-resolute-26.04-server-*"})
+
+    def test_mirror_overrides_preserve_existing_bastion(self):
+        self.exercise({
+            "bastion_apt_archive_mirrors": ["https://approved-archive.example/ubuntu"],
+            "bastion_apt_security_mirrors": ["https://approved-security.example/ubuntu"],
+        })
 
     def test_explicit_replacement_is_blocked(self):
         self.exercise({}, replace=True)

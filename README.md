@@ -587,17 +587,63 @@ The bootstrap installs `python3-venv` for the image's default Python. Ubuntu
 retain Ansible Core 2.17.8. Both AMI and user-data changes are ignored on existing
 instances; choosing a new default does not reinstall or reboot a populated host.
 
-New bastions replace Ubuntu's stock regional EC2 archive URLs with
-`https://archive.ubuntu.com/ubuntu` before the combined repository refresh.
-The stock `http://security.ubuntu.com/ubuntu` URL is upgraded to HTTPS as well;
-its security suite is not redirected to the main archive. Custom mirrors,
-suites, components, and signing keys are preserved. APT retains package indexes
-and signature verification but skips
+New bastions enable **automatic Ubuntu mirror failover by default**, for both
+repository metadata and package (`.deb`) downloads. The preferred hosts remain
+`https://archive.ubuntu.com/ubuntu` and `https://security.ubuntu.com/ubuntu`;
+`https://azure.archive.ubuntu.com/ubuntu` is the backup for each. The Azure mirror
+publishes both the archive and security suites. Custom mirrors, suites,
+components, and signing keys are preserved. APT retains package indexes and
+signature verification but skips
 translations, desktop AppStream/icon indexes, and command-not-found indexes.
 The persistent APT settings also apply to later LDAP package installation.
-HTTPS transport does not provide repository failover: an upstream outage still
-stops bootstrap. Existing bastions retain their original user data; replacing
+No configuration is required to enable failover. These are the defaults;
+optionally override the ordered lists in your Terraform var-file:
+
+```hcl
+bastion_apt_archive_mirrors = [
+  "https://archive.ubuntu.com/ubuntu",
+  "https://azure.archive.ubuntu.com/ubuntu",
+]
+bastion_apt_security_mirrors = [
+  "https://security.ubuntu.com/ubuntu",
+  "https://azure.archive.ubuntu.com/ubuntu",
+]
+```
+
+APT's native `mirror+file:` transport retries failed file downloads in list
+order, using distinct `priority:1`, `priority:2`, etc. This applies before the
+first metadata refresh and persists for later package operations. Mirror lists
+are written under `/etc/apt/mirrors/`; stock Ubuntu archive/security source URLs
+are redirected independently without changing suites, components or signing
+keys. Custom and third-party sources are untouched. A third-party repository
+failure cannot rotate Ubuntu mirrors. An explicit empty list disables that
+list's failover and retains the prior stock HTTPS normalization. A one-entry
+list has no backup. Explicit operator lists are never extended or reordered.
+
+These are shared system-wide Ubuntu repository settings, not per-package
+settings. There are no added network probes, sleeps, or APT refreshes. A working
+preferred mirror is used directly; backup requests happen only after a download
+failure, including when metadata succeeded but a later package download fails.
+Existing APT retry/timeout settings are unchanged. Only explicit empty lists
+for both roles retain the prior bootstrap preparation order; otherwise sources
+are configured before the first APT operation so it is covered too.
+
+Use only trusted mirrors reachable from the bastion that publish the image's
+release and architecture. The included backup is not an availability guarantee.
+For AWS alternatives, supply the appropriate existing regional
+mirror URL explicitly; no region or DNS endpoint is guessed. An archive mirror
+is **not** assumed to publish `<codename>-security`. Prefer HTTPS where the
+mirror supports it; HTTP still requires Ubuntu's signed metadata. TLS and
+signature checks are never disabled. APT stops if no mirror can supply the
+required authenticated metadata/packages. This does not bypass a global outage
+or redirect Docker, Kubernetes or Caddy repositories.
+
+Existing bastions retain their original user data; replacing
 only `null_resource.bastion_ready` repeats the check, not the failed bootstrap.
+Setting these variables does not repair an existing failed instance, replay
+user data, or remove lifecycle/termination protection. HTTPS repository access
+requires trusted CA certificates on the image; no insecure certificate-bootstrap
+fallback is introduced.
 The normal bootstrap refreshes metadata once after registering repositories;
 an additional refresh is needed only if repository prerequisites are missing.
 Podman and its runtime helpers remain installed, including `passt` (which

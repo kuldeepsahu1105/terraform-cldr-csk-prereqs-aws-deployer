@@ -11,6 +11,38 @@ variable "bastion_instance_type" { type = string }
 variable "bastion_use_eip" { type = bool }
 variable "bastion_image_name" { type = string }
 variable "bastion_image_owner" { type = string }
+variable "bastion_apt_archive_mirrors" {
+  type = list(string)
+  default = [
+    "https://archive.ubuntu.com/ubuntu",
+    "https://azure.archive.ubuntu.com/ubuntu",
+  ]
+  nullable = false
+
+  validation {
+    condition = (
+      length(distinct(var.bastion_apt_archive_mirrors)) == length(var.bastion_apt_archive_mirrors) &&
+      alltrue([for url in var.bastion_apt_archive_mirrors : can(regex("^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?(/[A-Za-z0-9._~+%/-]*)?$", url))])
+    )
+    error_message = "bastion_apt_archive_mirrors must contain distinct HTTP(S) repository URLs without credentials, query strings, whitespace or shell characters."
+  }
+}
+variable "bastion_apt_security_mirrors" {
+  type = list(string)
+  default = [
+    "https://security.ubuntu.com/ubuntu",
+    "https://azure.archive.ubuntu.com/ubuntu",
+  ]
+  nullable = false
+
+  validation {
+    condition = (
+      length(distinct(var.bastion_apt_security_mirrors)) == length(var.bastion_apt_security_mirrors) &&
+      alltrue([for url in var.bastion_apt_security_mirrors : can(regex("^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?(/[A-Za-z0-9._~+%/-]*)?$", url))])
+    )
+    error_message = "bastion_apt_security_mirrors must contain distinct HTTP(S) security repository URLs without credentials, query strings, whitespace or shell characters."
+  }
+}
 variable "bastion_ssh_private_key_file" {
   type    = string
   default = null

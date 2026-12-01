@@ -48,6 +48,62 @@ CLUSTERCTL_VERSION="${clusterctl_version}"
 KIND_VERSION="${kind_version}"
 YQ_VERSION="${yq_version}"
 
+configure_ubuntu_apt_sources() {
+  log "=== Configure Ubuntu archive downloads ==="
+  ubuntu_archive_target='https://archive.ubuntu.com/ubuntu'
+  ubuntu_security_target='https://security.ubuntu.com/ubuntu'
+  ubuntu_mirror_pattern='https?://([a-z0-9-]+\.ec2\.)archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
+  ubuntu_security_pattern='http://security\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
+%{ if length(apt_archive_mirrors) > 0 ~}
+  sudo install -d -m 0755 /etc/apt/mirrors
+  sudo tee /etc/apt/mirrors/ubuntu-archive.list >/dev/null <<'APT_ARCHIVE_MIRRORS'
+%{ for priority, url in apt_archive_mirrors ~}
+${format("%s/\tpriority:%d", trimsuffix(url, "/"), priority + 1)}
+%{ endfor ~}
+APT_ARCHIVE_MIRRORS
+  ubuntu_archive_target='mirror+file:/etc/apt/mirrors/ubuntu-archive.list'
+  ubuntu_mirror_pattern='https?://([a-z0-9-]+\.ec2\.)?archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
+  log "APT archive mirrors configured: ${length(apt_archive_mirrors)} endpoints, first preferred."
+%{ endif ~}
+%{ if length(apt_security_mirrors) > 0 ~}
+  sudo install -d -m 0755 /etc/apt/mirrors
+  sudo tee /etc/apt/mirrors/ubuntu-security.list >/dev/null <<'APT_SECURITY_MIRRORS'
+%{ for priority, url in apt_security_mirrors ~}
+${format("%s/\tpriority:%d", trimsuffix(url, "/"), priority + 1)}
+%{ endfor ~}
+APT_SECURITY_MIRRORS
+  ubuntu_security_target='mirror+file:/etc/apt/mirrors/ubuntu-security.list'
+  ubuntu_security_pattern='https?://security\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
+  log "APT security mirrors configured: ${length(apt_security_mirrors)} endpoints, first preferred."
+%{ endif ~}
+  ubuntu_sources_changed=0
+  for source_file in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    [[ -f "$source_file" ]] || continue
+    if grep -Eq "$ubuntu_mirror_pattern|$ubuntu_security_pattern" "$source_file"; then
+      sudo sed -E -i \
+        -e "s#$ubuntu_mirror_pattern#$ubuntu_archive_target\\2#g" \
+        -e "s#$ubuntu_security_pattern#$ubuntu_security_target\\1#g" "$source_file"
+      ubuntu_sources_changed=$((ubuntu_sources_changed + 1))
+    else
+      grep_status=$?
+      [[ "$grep_status" == 1 ]] || exit "$grep_status"
+    fi
+  done
+  log "Ubuntu stock archive/security URLs updated in $ubuntu_sources_changed source files; custom repositories and security suites retained."
+  sudo tee /etc/apt/apt.conf.d/99csk-bootstrap-indexes >/dev/null <<'APT_INDEXES'
+Acquire::Languages "none";
+Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";
+Acquire::IndexTargets::deb::DEP-11-icons-small::DefaultEnabled "false";
+Acquire::IndexTargets::deb::DEP-11-icons::DefaultEnabled "false";
+Acquire::IndexTargets::deb::DEP-11-icons-hidpi::DefaultEnabled "false";
+Acquire::IndexTargets::deb::DEP-11-icons-large::DefaultEnabled "false";
+Acquire::IndexTargets::deb::DEP-11-icons-large-hidpi::DefaultEnabled "false";
+Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+APT_INDEXES
+}
+%{ if length(apt_archive_mirrors) > 0 || length(apt_security_mirrors) > 0 ~}
+configure_ubuntu_apt_sources
+%{ endif ~}
 log "=== Prepare APT repositories ==="
 bootstrap_prereqs_missing=0
 for package in ca-certificates curl gpg; do
@@ -61,33 +117,9 @@ if [[ "$bootstrap_prereqs_missing" == 1 ]]; then
   sudo apt-get "$${APT_OPTIONS[@]}" update -o APT::Update::Error-Mode=any
   sudo apt-get "$${APT_OPTIONS[@]}" -y install --no-install-recommends ca-certificates curl gpg
 fi
-log "=== Configure Ubuntu archive downloads ==="
-ubuntu_mirror_pattern='https?://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
-ubuntu_security_pattern='http://security\.ubuntu\.com/ubuntu/?([[:space:]]|$)'
-ubuntu_sources_changed=0
-for source_file in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-  [[ -f "$source_file" ]] || continue
-  if grep -Eq "$ubuntu_mirror_pattern|$ubuntu_security_pattern" "$source_file"; then
-    sudo sed -E -i \
-      -e "s#$ubuntu_mirror_pattern#https://archive.ubuntu.com/ubuntu\\1#g" \
-      -e "s#$ubuntu_security_pattern#https://security.ubuntu.com/ubuntu\\1#g" "$source_file"
-    ubuntu_sources_changed=$((ubuntu_sources_changed + 1))
-  else
-    grep_status=$?
-    [[ "$grep_status" == 1 ]] || exit "$grep_status"
-  fi
-done
-log "Ubuntu stock archive/security URLs updated in $ubuntu_sources_changed source files; custom repositories and security suites retained."
-sudo tee /etc/apt/apt.conf.d/99csk-bootstrap-indexes >/dev/null <<'APT_INDEXES'
-Acquire::Languages "none";
-Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";
-Acquire::IndexTargets::deb::DEP-11-icons-small::DefaultEnabled "false";
-Acquire::IndexTargets::deb::DEP-11-icons::DefaultEnabled "false";
-Acquire::IndexTargets::deb::DEP-11-icons-hidpi::DefaultEnabled "false";
-Acquire::IndexTargets::deb::DEP-11-icons-large::DefaultEnabled "false";
-Acquire::IndexTargets::deb::DEP-11-icons-large-hidpi::DefaultEnabled "false";
-Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
-APT_INDEXES
+%{ if length(apt_archive_mirrors) == 0 && length(apt_security_mirrors) == 0 ~}
+configure_ubuntu_apt_sources
+%{ endif ~}
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
