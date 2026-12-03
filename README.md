@@ -50,6 +50,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Troubleshoot plan errors | [Variable rules](#variable-rules) |
 | Import the Grafana monitoring dashboard | [Grafana dashboards](#grafana-dashboards) |
 | Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
+| Release history | [Changelog](CHANGELOG.md) |
 | End-to-end automation, validation, teardown and coverage | [AWS provisioning runbook](docs/provisioning-runbook.md) |
 | AWS Console / CLI creation with copy/paste inputs | [Manual creation runbook](docs/manual-creation.md) |
 | Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |

@@ -1,0 +1,32 @@
+# Changelog
+
+## awc-ga-2.0 — 2026-12-03
+
+Initial published release of the AWS prerequisites deployer for CSK, CCF and
+AWC. This is a release snapshot, not an exhaustive history of every earlier
+commit.
+
+### Included
+
+- Modular Terraform for networking, Route 53, storage, IAM and an optional
+  bastion, with workspace-oriented deployment and prerequisite outputs.
+- Optional bastion Elastic IP, SSM access, installer bootstrap and CCF/AWC DNS
+  helpers. Route 53 and load-balancer discovery permissions support DNS
+  reconciliation.
+- Restricted workload IAM policies, including Glue access, scoped Route 53
+  changes, bucket-level S3 discovery and stack-scoped object access.
+- Offline cost reporting, an operator dashboard, automated and manual creation
+  runbooks, and a preview-first emergency prefix cleanup tool.
+
+### Operator notes
+
+- `bastion_use_eip` defaults to `true`. Enabling it for an existing bastion can
+  change its public IP; plan DNS and connectivity changes before applying.
+- Bastion EC2 termination protection, Terraform `prevent_destroy`, and a
+  retained root volume require an approved teardown procedure. Existing
+  bastions do not automatically receive AMI or bootstrap updates.
+- IAM policy updates require a reviewed Terraform apply. Cleanup is destructive
+  when executed and does not reconcile Terraform state.
+
+See the [release notes](docs/releases/awc-ga-2.0.md), [provisioning runbook](docs/provisioning-runbook.md)
+and [cleanup guide](docs/cleanup-prefix.md) for details.
