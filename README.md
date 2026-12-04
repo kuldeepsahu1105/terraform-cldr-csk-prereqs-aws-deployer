@@ -99,8 +99,8 @@ One environment per `PREFIX`. The Makefile **auto-creates or selects** a Terrafo
 The wrappers need Bash 4.4+ (`mapfile -d`; macOS's bundled Bash 3.2 is insufficient) and a `terraform` executable on `PATH`. For OpenTofu-only installations, use the direct flow with `tofu` in place of `terraform`.
 
 ```bash
-git clone <this-repo>
-cd terraform-cldr-csk-prereqs-deployer
+git clone https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer.git
+cd terraform-cldr-csk-prereqs-aws-deployer
 
 make help
 make init-config PREFIX=coetest
@@ -116,6 +116,18 @@ make apply PREFIX=coetest
 ```
 
 In `vi`, press `i` to edit, then `Esc`, `:wq`, `Enter` to save and quit; `Esc`, `:q!`, `Enter` quits without saving. `make init-config` initializes the backend and creates/selects a workspace but does not provision infrastructure. Configure an optional backend **before** running it.
+
+Existing checkouts can keep their old directory name. Keep the original Terraform
+backend, workspace, state files, prefix, and provisioning identity when upgrading;
+a fresh clone does not contain local state or configuration. The legacy cost
+report retains its old generator label to avoid changing a Terraform-managed file
+solely for repository branding.
+
+For the [AWS E2E automation](https://github.com/kuldeepsahu1105/cldr-awc-aws-e2e-automation),
+missing per-prefix tfvars are located via `AWC_E2E_ROOT` first, then
+`~/cldr-awc-aws-e2e-automation`, then the legacy
+`~/cldr-awc-e2e-automation` checkout. The helper only suggests a copy; it does
+not copy the file or migrate state.
 
 ### Direct Terraform commands (per-prefix workspace)
 
@@ -398,7 +410,7 @@ flowchart LR
 <summary><strong>Repository layout</strong> (click to expand)</summary>
 
 ```
-terraform-cldr-csk-prereqs-deployer/
+terraform-cldr-csk-prereqs-aws-deployer/
 ├── main.tf, moved.tf, prereqs_json.tf, cost_report.tf
 ├── variables.tf, outputs.tf, provider.tf
 ├── modules/                      # network, identity, storage, dns, bastion, efs
@@ -1091,9 +1103,6 @@ Terraform `>= 1.3` or OpenTofu `>= 1.6`. Provider versions pinned in `.terraform
 ## Authors
 
 - **Kuldeep Sahu** — [ksahu@cloudera.com](mailto:ksahu@cloudera.com)
-- **Yash Gulati** — [ygulati@cloudera.com](mailto:ygulati@cloudera.com)
-
-Additional credits to **Jim Enright** ([jenright@cloudera.com](mailto:jenright@cloudera.com)) for baseline code and foundational ideas.
 
 ---
 

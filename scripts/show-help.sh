@@ -23,7 +23,7 @@ ui_cmd "make list-prefixes"
 
 ui_section "What apply produces"
 ui_flow "terraform apply" "csk-prereqs.json" "iam-credentials.csv" "bastion outputs"
-ui_note "Hand off <prefix>-csk-prereqs.json to cldr-awc-e2e-automation make sync-config"
+ui_note "Hand off <prefix>-csk-prereqs.json to cldr-awc-aws-e2e-automation make sync-config"
 
 ui_section "Connect to bastion (after apply)"
 ui_target "make ssm-bastion PREFIX=<name>" "Session Manager (default)"

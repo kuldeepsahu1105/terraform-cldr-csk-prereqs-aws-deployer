@@ -35,7 +35,7 @@ prereqs_suggest_next() {
       ui_next_cmds \
         "make show-outputs${p}" "JSON path + IAM CSV" \
         "make show-bastion${p}" "SSH / SSM / ICE commands" \
-        "(e2e) make sync-config${p}" "In cldr-awc-e2e-automation — needs awc.env + template first"
+        "(e2e) make sync-config${p}" "In cldr-awc-aws-e2e-automation — needs awc.env + template first"
       ;;
     destroy)
       ui_next_cmds \

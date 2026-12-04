@@ -93,7 +93,7 @@ This module is the **first deployment step** in a CSK/CCF installation workflow.
 ## Repository Structure
 
 ```
-terraform-cldr-csk-prereqs-deployer/
+terraform-cldr-csk-prereqs-aws-deployer/
 ├── main.tf                          # Stable root composition and shared locals
 ├── moved.tf                         # State-safe root-to-module address migrations
 ├── modules/

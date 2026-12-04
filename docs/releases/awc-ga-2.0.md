@@ -46,12 +46,12 @@ clusters or cover other cloud providers.
 
 ## Documentation
 
-- [Quick start and prerequisites](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/README.md)
-- [Automation and lifecycle runbook](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/docs/provisioning-runbook.md)
-- [Manual AWS Console and CLI creation](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/docs/manual-creation.md)
-- [Emergency prefix cleanup](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/docs/cleanup-prefix.md)
-- [Cost report](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/docs/cost-report.md)
-- [Changelog](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-deployer/blob/awc-ga-2.0/CHANGELOG.md)
+- [Quick start and prerequisites](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/README.md)
+- [Automation and lifecycle runbook](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/docs/provisioning-runbook.md)
+- [Manual AWS Console and CLI creation](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/docs/manual-creation.md)
+- [Emergency prefix cleanup](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/docs/cleanup-prefix.md)
+- [Cost report](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/docs/cost-report.md)
+- [Changelog](https://github.com/kuldeepsahu1105/terraform-cldr-csk-prereqs-aws-deployer/blob/awc-ga-2.0/CHANGELOG.md)
 
 The latest main Terraform CI run before this release was cancelled; the prior
 run failed its formatting check, which was subsequently addressed in commit

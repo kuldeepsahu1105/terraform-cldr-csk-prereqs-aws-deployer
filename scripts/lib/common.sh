@@ -74,9 +74,15 @@ resolve_tfvars() {
     managed="$(managed_tfvars_path "${prefix}")"
     if [[ ! -f "${managed}" ]]; then
       local e2e="" candidate
-      for candidate in \
-        "${AWC_E2E_ROOT:-}/config/terraform.tfvars.${prefix}" \
-        "${HOME}/cldr-awc-e2e-automation/config/terraform.tfvars.${prefix}"; do
+      local candidates=()
+      if [[ -n "${AWC_E2E_ROOT:-}" ]]; then
+        candidates+=("${AWC_E2E_ROOT}/config/terraform.tfvars.${prefix}")
+      fi
+      candidates+=(
+        "${HOME}/cldr-awc-aws-e2e-automation/config/terraform.tfvars.${prefix}"
+        "${HOME}/cldr-awc-e2e-automation/config/terraform.tfvars.${prefix}"
+      )
+      for candidate in "${candidates[@]}"; do
         [[ -f "${candidate}" ]] && e2e="${candidate}" && break
       done
       if [[ -n "${e2e}" ]]; then
