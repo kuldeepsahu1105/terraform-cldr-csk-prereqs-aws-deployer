@@ -2,6 +2,9 @@
 
 This runbook covers **this repository's AWS prerequisites**, not installation of
 CSK, CCF, AWC, or every resource those products can subsequently create.
+Read [security migration](security-hardening.md) first: inbound `/0` is rejected,
+SSM-only has no ingress, and workload IAM creation requires a protected boundary.
+Role edits/deletes and PassRole require exact approved, boundary-protected roles.
 Choose exactly one creation path per deployment:
 
 - **Terraform (recommended):** this runbook; state tracks dependencies.
@@ -183,7 +186,7 @@ plus configured Route 53 record access; it is not an administrator role.
 | Existing VPC | `create_vpc=false`, real `existing_vpc_id`, non-overlapping explicit subnets. Do not create another IGW in a VPC that already has one; review the private-only/VPN routing alternative. |
 | VPN/private-only | `create_public_subnet=false`, `create_bastion=false`; external VPN/DC and egress routing are operator-managed. |
 | HA | Explicit subnet arrays, one private subnet per AZ for EFS targets. Terraform creates one NAT per public subnet and assigns private routes round-robin. Validate cross-AZ routing and cost; the single-AZ recipe is not HA. |
-| SSH/Caddy public ingress | Set `bastion_ssm_only=false`, restrict `bastion_ssh_allowed_cidrs`, choose generated/reused private key, and review ports 22/80/443. SSM-only deliberately creates none of these inbound rules. |
+| SSH/Caddy public ingress | Set `bastion_ssm_only=false`, supply a nonempty valid trusted IPv4/IPv6 allowlist (no `/0`), choose generated/reused private key, and review ports 22/80/443. SSM-only creates no inbound rules. Use DNS-01 instead of publicly opening HTTP-01 validation. |
 | Legacy CSK public subnet discovery | Opt in to `enable_public_subnet_elb_tag=true` only when required. Never place `internal-elb` on public subnets. |
 | Optional resources off | Disable S3/EFS/IAM/bastion flags deliberately. Managed IAM policies require `create_iam_user=true`; inspect missing output values before installer handoff. |
 | Hosted CCF registration | Default off. Follow `terraform.tfvars.sample`: manual mode validates the handoff but does not register remotely; external mode requires an approved transport and verified endpoint/auth contract. Do not invent an API or store robot/AWS secrets in tfvars. |

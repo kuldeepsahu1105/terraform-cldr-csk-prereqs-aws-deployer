@@ -231,3 +231,7 @@ output "acm_certificate_arn" {
   value       = module.dns.acm_certificate_arn
   description = "ACM certificate ARN for the deployment subdomain"
 }
+output "iam_workload_boundary_arn" {
+  description = "Required boundary for workload role creation; provisioner-only updates."
+  value       = module.identity.workload_boundary_arn
+}

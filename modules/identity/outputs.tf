@@ -10,3 +10,7 @@ output "policy_names" {
     ccf_restricted_s3      = aws_iam_policy.ccf_restricted_s3[0].name
   } : {}
 }
+output "workload_boundary_arn" {
+  description = "Required immutable permissions boundary for installer-created roles."
+  value       = var.create_iam_policies ? aws_iam_policy.workload_boundary[0].arn : ""
+}

@@ -119,4 +119,5 @@ module "identity" {
   create_iam_user              = var.create_iam_user
   create_iam_policies          = var.create_iam_policies
   iam_additional_name_patterns = var.iam_additional_name_patterns
+  iam_approved_role_arns       = var.iam_approved_role_arns
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Reject unrestricted IPv4/IPv6 bastion ingress, including noncanonical `/0`;
+  trusted IPv6 uses family-correct rules. TCP 22/80/443 share the allowlist;
+  SSM-only has no ingress. Outbound/default routes are unchanged.
+- Require a protected workload IAM boundary and exact approved roles for
+  edits/deletes, attachment and PassRole; prevent changes to guardrails and
+  unrestricted AWS-managed policy attachment.
+- Update manual/automated runbooks and IAM artifact generation. Review the
+  [before/after audit](SECURITY-REVIEW.md) and
+  [required migration](docs/security-hardening.md) before applying.
+
 ## awc-ga-2.0 — 2026-12-03
 
 Initial published release of the AWS prerequisites deployer for CSK, CCF and

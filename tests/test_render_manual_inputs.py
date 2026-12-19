@@ -28,6 +28,7 @@ def plan():
         resource("aws_iam_role_policy", name="test-ec2",
                  policy=json.dumps({"Statement": [{"Action": "ec2:DescribeInstances"}]})),
         resource("aws_iam_role", assume_role_policy='{"Statement":[]}'),
+        resource("aws_iam_policy", name="ccf-restricted-test-workload-boundary", policy='{"Statement":[]}'),
         resource("aws_instance", ami="ami-test", instance_type="t3.medium",
                  root_block_device=[{"volume_size": 20}],
                  user_data_base64=base64.b64encode(gzip.compress(b"#!/bin/bash\necho test\n")).decode()),

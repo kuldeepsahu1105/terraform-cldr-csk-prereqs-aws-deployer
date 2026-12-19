@@ -1,4 +1,5 @@
 data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 
 locals {
   route53_zone_arns = [
@@ -31,10 +32,17 @@ locals {
     "arn:${data.aws_partition.current.partition}:iam::*:policy/${pattern}"
   ]
 
-  iam_attachable_policy_arns = concat(
-    local.iam_csk_policy_arns,
-    ["arn:${data.aws_partition.current.partition}:iam::aws:policy/*"],
-  )
+  iam_attachable_policy_arns = concat(local.iam_csk_policy_arns, [
+    "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore",
+  ])
+  iam_boundary_name = "ccf-restricted-${var.prefix}-workload-boundary"
+  iam_boundary_arn  = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:policy/${local.iam_boundary_name}"
+  iam_protected_policy_arns = [
+    for name in [
+      local.iam_policy_ec2_name, local.iam_policy_glue_name, local.iam_policy_iam_name,
+      local.iam_policy_route53_name, local.iam_policy_s3_name, local.iam_boundary_name,
+    ] : "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:policy/${name}"
+  ]
 
   iam_csk_instance_profile_arns = [
     for pattern in local.iam_resource_name_patterns :
@@ -319,41 +327,71 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
   }
 
   statement {
-    effect = "Allow"
-
-    actions = [
-      "iam:CreateRole",
-      "iam:DeleteRole",
-      "iam:DeleteRolePolicy",
-      "iam:PutRolePolicy",
-      "iam:UpdateAssumeRolePolicy",
-      "iam:TagRole",
-      "iam:UntagRole",
-    ]
-
-    resources = ["*"]
-
+    sid       = "CreateBoundaryProtectedRoles"
+    effect    = "Allow"
+    actions   = ["iam:CreateRole"]
+    resources = local.iam_csk_role_arns
     condition {
-      test     = "StringLike"
-      variable = "iam:RoleName"
-      values   = local.iam_resource_name_patterns
+      test     = "ArnEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.iam_boundary_arn]
     }
   }
 
   statement {
-    effect = "Allow"
-
-    actions = [
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
-    ]
-
-    resources = local.iam_csk_role_arns
-
+    sid       = "PreventUnboundedRoleCreation"
+    effect    = "Deny"
+    actions   = ["iam:CreateRole"]
+    resources = ["*"]
     condition {
-      test     = "ArnLike"
-      variable = "iam:PolicyARN"
-      values   = local.iam_attachable_policy_arns
+      test     = "ArnNotEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.iam_boundary_arn]
+    }
+  }
+
+  statement {
+    sid       = "ProtectRoleBoundaries"
+    effect    = "Deny"
+    actions   = ["iam:DeleteRolePermissionsBoundary", "iam:PutRolePermissionsBoundary"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "ProtectProvisionerManagedPolicies"
+    effect = "Deny"
+    actions = [
+      "iam:CreatePolicy", "iam:CreatePolicyVersion", "iam:DeletePolicy",
+      "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
+    ]
+    resources = local.iam_protected_policy_arns
+  }
+
+  dynamic "statement" {
+    for_each = length(var.iam_approved_role_arns) > 0 ? [1] : []
+    content {
+      sid    = "ManageApprovedRoles"
+      effect = "Allow"
+      actions = [
+        "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:PutRolePolicy",
+        "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole",
+      ]
+      resources = var.iam_approved_role_arns
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(var.iam_approved_role_arns) > 0 ? [1] : []
+    content {
+      sid       = "AttachApprovedPolicies"
+      effect    = "Allow"
+      actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+      resources = var.iam_approved_role_arns
+      condition {
+        test     = "ArnLike"
+        variable = "iam:PolicyARN"
+        values   = local.iam_attachable_policy_arns
+      }
     }
   }
 
@@ -369,13 +407,7 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
       "iam:UntagInstanceProfile",
     ]
 
-    resources = ["*"]
-
-    condition {
-      test     = "StringLike"
-      variable = "iam:InstanceProfileName"
-      values   = local.iam_resource_name_patterns
-    }
+    resources = local.iam_csk_instance_profile_arns
   }
 
   statement {
@@ -384,41 +416,92 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     actions = [
       "iam:CreatePolicy",
       "iam:CreatePolicyVersion",
+      "iam:DeletePolicyVersion",
+      "iam:SetDefaultPolicyVersion",
       "iam:DeletePolicy",
       "iam:TagPolicy",
       "iam:UntagPolicy",
     ]
 
-    resources = ["*"]
-
-    condition {
-      test     = "StringLike"
-      variable = "iam:PolicyName"
-      values   = local.iam_policy_name_patterns
-    }
+    resources = local.iam_csk_policy_arns
   }
 
-  statement {
-    effect    = "Allow"
-    actions   = ["iam:PassRole"]
-    resources = local.iam_csk_role_arns
-
-    condition {
-      test     = "StringEquals"
-      variable = "iam:PassedToService"
-
-      values = [
-        "ec2.amazonaws.com",
-        "elasticloadbalancing.amazonaws.com",
-        "autoscaling.amazonaws.com",
-      ]
+  dynamic "statement" {
+    for_each = length(var.iam_approved_role_arns) > 0 ? [1] : []
+    content {
+      effect    = "Allow"
+      actions   = ["iam:PassRole"]
+      resources = var.iam_approved_role_arns
+      condition {
+        test     = "StringEquals"
+        variable = "iam:PassedToService"
+        values   = ["ec2.amazonaws.com", "elasticloadbalancing.amazonaws.com", "autoscaling.amazonaws.com"]
+      }
     }
+
   }
 
   statement {
     effect    = "Allow"
     actions   = ["iam:CreateServiceLinkedRole"]
     resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/aws-service-role/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["elasticloadbalancing.amazonaws.com", "autoscaling.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_role" "approved" {
+  for_each = var.create_iam_policies ? toset(var.iam_approved_role_arns) : toset([])
+  name     = split("/", each.value)[1]
+  lifecycle {
+    postcondition {
+      condition     = self.arn == each.value && self.permissions_boundary == local.iam_boundary_arn
+      error_message = "Approved workload roles must already exist in this account with the stack workload boundary. Apply the boundary using the provisioning identity first."
+    }
+  }
+}
+
+data "aws_iam_policy_document" "workload_boundary" {
+  count = var.create_iam_policies ? 1 : 0
+  source_policy_documents = [
+    data.aws_iam_policy_document.ccf_restricted_ec2[0].json,
+    data.aws_iam_policy_document.ccf_restricted_glue[0].json,
+    data.aws_iam_policy_document.ccf_restricted_route53[0].json,
+    data.aws_iam_policy_document.ccf_restricted_s3[0].json,
+  ]
+  statement {
+    sid       = "PreventRoleChaining"
+    effect    = "Deny"
+    actions   = ["sts:AssumeRole*"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "ReadOnlyIAM"
+    effect    = "Allow"
+    actions   = ["iam:Get*", "iam:List*"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "SSMAgentChannels"
+    effect    = "Allow"
+    actions   = ["ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel", "ec2messages:Get*", "ec2messages:AcknowledgeMessage", "ec2messages:DeleteMessage", "ec2messages:FailMessage", "ec2messages:SendReply", "ssm:UpdateInstanceInformation"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "workload_boundary" {
+  count  = var.create_iam_policies ? 1 : 0
+  name   = local.iam_boundary_name
+  policy = data.aws_iam_policy_document.workload_boundary[0].json
+  tags   = merge(var.common_tags, { Name = local.iam_boundary_name })
+  lifecycle {
+    precondition {
+      condition     = length(data.aws_iam_policy_document.workload_boundary[0].minified_json) <= 6144
+      error_message = "Workload boundary exceeds AWS managed-policy size; reduce or split permissions before applying."
+    }
   }
 }
 

@@ -27,6 +27,7 @@ def export(plan, directory):
     policies = []
     inline = []
     instance = None
+    boundary = None
     for resource in resources(plan["planned_values"]["root_module"]):
         values = resource["values"]
         kind = resource["type"]
@@ -36,7 +37,10 @@ def export(plan, directory):
             if not document:
                 raise ValueError(f"{name}: policy is unknown; supply real dependency IDs")
             files[name + ".json"] = json.dumps(json.loads(document), indent=2) + "\n"
-            policies.append(name)
+            if name.endswith("-workload-boundary"):
+                boundary = name
+            else:
+                policies.append(name)
         elif kind == "aws_iam_role_policy":
             name = values["name"]
             files[name + ".json"] = json.dumps(json.loads(values["policy"]), indent=2) + "\n"
@@ -47,8 +51,8 @@ def export(plan, directory):
             ) + "\n"
         elif kind == "aws_instance":
             instance = values
-    if len(policies) != 5 or instance is None:
-        raise ValueError("Expected five workload IAM policies and one bastion")
+    if len(policies) != 5 or instance is None or boundary is None:
+        raise ValueError("Expected five workload IAM policies, a protected boundary and one bastion")
     if not any("elasticloadbalancing:DescribeLoadBalancers" in text for text in files.values()):
         raise ValueError("Checkout lacks the bastion ELB discovery grant; use current main")
     if not any("ec2:DescribeInstances" in text for name, text in files.items()
@@ -65,6 +69,7 @@ def export(plan, directory):
     files["bastion-user-data.sh"] = gzip.decompress(compressed).decode()
     files["manifest.json"] = json.dumps({
         "workload_policies": sorted(policies), "bastion_inline_policies": sorted(inline),
+        "workload_boundary_policy": boundary,
         "ami": instance["ami"], "instance_type": instance["instance_type"],
         "root_block_device": instance["root_block_device"],
         "disable_api_termination": instance.get("disable_api_termination", False),

@@ -101,7 +101,8 @@ create_bastion = true
 ### - SSM only: set bastion_ssm_only = true; no SSH key pair or SSH ingress rules are created.
 bastion_ssh_private_key_file = null
 
-### Restrict SSH/HTTPS access to trusted CIDRs. An empty list means 0.0.0.0/0 and is not recommended.
+### Trusted inbound IPv4/IPv6 CIDRs are mandatory in SSH mode (ports 22/80/443).
+### Empty lists, invalid networks and /0 are rejected. SSM-only creates no ingress.
 bastion_ssh_allowed_cidrs = ["<BASTION_SSH_CIDR>"]
 
 ### Keep true to add the current operator public IP at apply time.
@@ -155,6 +156,10 @@ s3_bucket_advanced_features = false
 ### create_iam_policies = true with create_iam_user = false is invalid.
 create_iam_user     = true
 create_iam_policies = true
+# Installer CreateRole calls MUST supply the iam_workload_boundary_arn output.
+# Provision roles with that boundary, then approve exact existing role ARNs to
+# enable edits/deletes, attachment and PassRole. No arbitrary AWS managed policies.
+# iam_approved_role_arns = ["arn:aws:iam::123456789012:role/phnxai-workload"]
 # The generated IAM user name is always "<prefix>-csk-ccf-awc-restricted".
 
 # ------- Hosted CCF cloud credential registration (optional; default OFF) -------

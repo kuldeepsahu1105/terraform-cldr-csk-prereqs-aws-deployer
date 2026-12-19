@@ -229,8 +229,35 @@ variable "bastion_ssh_private_key_file" {
 
 variable "bastion_ssh_allowed_cidrs" {
   type        = list(string)
-  description = "CIDR blocks allowed to reach bastion ports 22 (SSH) and 443 (HTTPS). An empty list opens both ports to 0.0.0.0/0 and should be avoided outside disposable environments."
+  description = "Trusted IPv4/IPv6 CIDRs for bastion inbound TCP 22, 80 and 443. SSH mode requires a nonempty list. Invalid CIDRs and /0 are rejected; SSM-only creates no bastion ingress."
   default     = []
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for cidr in var.bastion_ssh_allowed_cidrs :
+      can(cidrhost(cidr, 0)) && try(tonumber(split("/", cidr)[1]) > 0, false)
+    ])
+    error_message = "Bastion inbound CIDRs must be valid IPv4/IPv6 networks with prefix length greater than zero; 0.0.0.0/0 and ::/0 are forbidden."
+  }
+
+  validation {
+    condition     = !var.create_bastion || var.bastion_ssm_only || length(var.bastion_ssh_allowed_cidrs) > 0
+    error_message = "SSH-enabled bastions require an explicit trusted inbound CIDR list; use bastion_ssm_only=true for no inbound access."
+  }
+}
+
+variable "iam_approved_role_arns" {
+  description = "Exact pre-existing, boundary-protected workload role ARNs approved for IAM edits and PassRole. Empty by default; role creation remains possible with the required stack boundary."
+  type        = list(string)
+  default     = []
+  validation {
+    condition = alltrue([
+      for arn in var.iam_approved_role_arns :
+      can(regex("^arn:[a-z0-9-]+:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_-]+$", arn))
+    ])
+    error_message = "Approved roles must be exact, pathless IAM role ARNs without wildcards."
+  }
 }
 
 variable "bastion_include_current_ip" {
@@ -243,6 +270,13 @@ variable "bastion_operator_public_ip" {
   type        = string
   description = "Optional operator public IPv4 address used instead of live lookup when current-IP inclusion is enabled. Empty performs live lookup; /32 is appended unless a prefix is already present."
   default     = ""
+  validation {
+    condition = var.bastion_operator_public_ip == "" || (
+      can(cidrnetmask("${split("/", trimspace(var.bastion_operator_public_ip))[0]}/32")) &&
+      (length(split("/", trimspace(var.bastion_operator_public_ip))) == 1 || (length(split("/", trimspace(var.bastion_operator_public_ip))) == 2 && try(split("/", trimspace(var.bastion_operator_public_ip))[1] == "32", false)))
+    )
+    error_message = "The operator IP must be a valid IPv4 host address, optionally followed by /32, never a broader CIDR."
+  }
 }
 
 variable "bastion_enable_ssm" {
@@ -412,7 +446,7 @@ variable "create_iam_user" {
 }
 
 variable "create_iam_policies" {
-  description = "When true, create the five restricted IAM policies and attach them to the generated IAM user. Requires create_iam_user; false (default) omits policy creation."
+  description = "When true, create five restricted IAM policies attached to the generated IAM user plus the protected workload permissions boundary (not attached to that user). Requires create_iam_user; false (default) omits policy creation."
   type        = bool
   default     = false
 

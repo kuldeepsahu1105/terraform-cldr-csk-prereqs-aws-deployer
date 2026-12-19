@@ -33,7 +33,7 @@ locals {
     length(var.bastion_ssh_allowed_cidrs) > 0 ? distinct(concat(
       var.bastion_ssh_allowed_cidrs,
       local.bastion_operator_ip_cidr,
-    )) : ["0.0.0.0/0"]
+    )) : []
   ) : []
   bastion_tool_versions = {
     ansible_core_version = strcontains(var.bastion_image_name, "26.04") ? "2.20.11" : "2.17.8"
@@ -269,6 +269,17 @@ resource "aws_security_group" "bastion" {
   vpc_id      = var.vpc_id
 
   tags = merge(var.common_tags, { Name = local.bastion_sg_name })
+  lifecycle {
+    precondition {
+      condition = !local.bastion_use_ssh || (
+        length(local.bastion_allowed_cidrs) > 0 && alltrue([
+          for cidr in local.bastion_allowed_cidrs :
+          can(cidrhost(cidr, 0)) && try(tonumber(split("/", cidr)[1]) > 0, false)
+        ])
+      )
+      error_message = "Effective bastion inbound CIDRs, including discovered operator IP, must be valid restricted IPv4/IPv6 networks."
+    }
+  }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
@@ -276,7 +287,8 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
 
   security_group_id = aws_security_group.bastion[0].id
   description       = "SSH from ${each.value}"
-  cidr_ipv4         = each.value
+  cidr_ipv4         = can(cidrnetmask(each.value)) ? each.value : null
+  cidr_ipv6         = can(cidrnetmask(each.value)) ? null : each.value
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
@@ -289,7 +301,8 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
 
   security_group_id = aws_security_group.bastion[0].id
   description       = "HTTPS from ${each.value}"
-  cidr_ipv4         = each.value
+  cidr_ipv4         = can(cidrnetmask(each.value)) ? each.value : null
+  cidr_ipv6         = can(cidrnetmask(each.value)) ? null : each.value
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
@@ -298,11 +311,12 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
-  count = var.create_bastion ? 1 : 0
+  for_each = local.bastion_use_ssh ? toset(local.bastion_allowed_cidrs) : toset([])
 
   security_group_id = aws_security_group.bastion[0].id
-  description       = "HTTP for ACME certificate validation"
-  cidr_ipv4         = "0.0.0.0/0"
+  description       = "HTTP from trusted operator CIDR"
+  cidr_ipv4         = can(cidrnetmask(each.value)) ? each.value : null
+  cidr_ipv6         = can(cidrnetmask(each.value)) ? null : each.value
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80

@@ -47,9 +47,32 @@ variable "bastion_ssh_private_key_file" {
   type    = string
   default = null
 }
-variable "bastion_ssh_allowed_cidrs" { type = list(string) }
+variable "bastion_ssh_allowed_cidrs" {
+  type     = list(string)
+  nullable = false
+  validation {
+    condition = alltrue([
+      for cidr in var.bastion_ssh_allowed_cidrs :
+      can(cidrhost(cidr, 0)) && try(tonumber(split("/", cidr)[1]) > 0, false)
+    ])
+    error_message = "Bastion inbound CIDRs must be valid IPv4/IPv6 networks with prefix length greater than zero; 0.0.0.0/0 and ::/0 are forbidden."
+  }
+  validation {
+    condition     = !var.create_bastion || var.bastion_ssm_only || length(var.bastion_ssh_allowed_cidrs) > 0
+    error_message = "SSH-enabled bastions require an explicit trusted inbound CIDR list."
+  }
+}
 variable "bastion_include_current_ip" { type = bool }
-variable "bastion_operator_public_ip" { type = string }
+variable "bastion_operator_public_ip" {
+  type = string
+  validation {
+    condition = var.bastion_operator_public_ip == "" || (
+      can(cidrnetmask("${split("/", trimspace(var.bastion_operator_public_ip))[0]}/32")) &&
+      (length(split("/", trimspace(var.bastion_operator_public_ip))) == 1 || (length(split("/", trimspace(var.bastion_operator_public_ip))) == 2 && try(split("/", trimspace(var.bastion_operator_public_ip))[1] == "32", false)))
+    )
+    error_message = "The operator IP must be a valid IPv4 host address, optionally followed by /32."
+  }
+}
 variable "bastion_enable_ssm" { type = bool }
 variable "bastion_ssm_only" { type = bool }
 variable "bastion_require_imdsv2" { type = bool }

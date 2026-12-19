@@ -51,6 +51,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | Import the Grafana monitoring dashboard | [Grafana dashboards](#grafana-dashboards) |
 | Full deep-dive documentation | [docs/README-full-reference.md](docs/README-full-reference.md) |
 | Release history | [Changelog](CHANGELOG.md) |
+| Security findings, inbound safeguards and IAM migration | [Before/after audit](SECURITY-REVIEW.md) · [Migration](docs/security-hardening.md) |
 | End-to-end automation, validation, teardown and coverage | [AWS provisioning runbook](docs/provisioning-runbook.md) |
 | AWS Console / CLI creation with copy/paste inputs | [Manual creation runbook](docs/manual-creation.md) |
 | Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |
@@ -706,7 +707,13 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
 | Policies | EC2/ELB, Glue, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — five guardrail policies |
 
-The IAM policy allows **roles/instance profiles** named `<prefix>-*`, and **policy attach/create** for both `<prefix>-*` and `ccf-restricted-<prefix>-*` (matching CCF/CSK installer behavior). The five module guardrail policies (`ccf-restricted-<prefix>-ec2-policy`, etc.) are attached directly to the user by Terraform.
+Workload role creation requires the protected `iam_workload_boundary_arn`. Role
+edits/deletes, attachment and PassRole require exact, existing,
+boundary-protected `iam_approved_role_arns`. Custom prefix policies remain
+editable; the user cannot modify its five guardrails or boundary. Only
+`AmazonSSMManagedInstanceCore` is AWS-managed attachable. See the
+[two-stage migration](docs/security-hardening.md); installers must supply the
+boundary and may need adaptation.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 
@@ -895,7 +902,7 @@ cost_use_dynamic_pricing=true → AWS CLI + jq at plan/apply
 |---|---|
 | `create_bastion = true` | `create_public_subnet = true` required |
 | `bastion_ssm_only = true` | `bastion_enable_ssm = true`; no SSH key or ingress |
-| `bastion_ssh_allowed_cidrs = []` | Ports 22 and 443 open to `0.0.0.0/0` (when not ssm-only) |
+| `bastion_ssh_allowed_cidrs = []` | Rejected in SSH mode; SSM-only creates no inbound rules |
 
 ### S3 / IAM / Route 53 / exports
 

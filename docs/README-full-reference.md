@@ -464,7 +464,7 @@ Review these exact names in `vi terraform.tfvars.coetest` (or `vi terraform.tfva
 | Subnet tags | `enable_private_subnet_internal_elb_tag`, `enable_public_subnet_elb_tag` | Private internal-ELB tag defaults true. Public ELB tag defaults false for cluster-manager; legacy/tp CSK may need true. E2E may supply the latter via generated auto-tfvars: change its source, not generated output. |
 | Optional naming | `vpc_name`, `private_subnet_name`, `public_subnet_name`, `private_route_table_name`, `public_route_table_name`, `nat_gateway_name`, `security_group_intra_name` | Leave empty for prefix-derived names, or review deliberate overrides. |
 | Bastion access | `bastion_enable_ssm`, `bastion_ssm_only`, `bastion_ssh_private_key_file`, `bastion_use_eip` | For SSM-only, require `create_bastion = true` and `bastion_enable_ssm = true`; no SSH key/SSH ingress is created. Otherwise `null` key path auto-generates a PEM in this module directory; a supplied path must point to your existing private key. The default EIP provides a stable public address; set `bastion_use_eip = false` to use the instance's auto-assigned address. Enabling EIP on an existing bastion changes its public IP and requires updating DNS/clients. Removing an existing EIP may leave the bastion without a public IP; plan connectivity recovery before applying. |
-| Bastion exposure | `bastion_ssh_allowed_cidrs`, `bastion_include_current_ip`, `bastion_operator_public_ip` | For SSH mode replace **all** sample allowlist IPs with trusted CIDRs. Empty allowlist opens SSH/HTTPS to `0.0.0.0/0` even when auto-IP is true. Auto-IP only appends when allowlist is non-empty; explicit operator IPv4 bypasses lookup, but still requires `bastion_include_current_ip = true`. SSM-only does not create these SSH/HTTPS rules. |
+| Bastion exposure | `bastion_ssh_allowed_cidrs`, `bastion_include_current_ip`, `bastion_operator_public_ip` | SSH mode requires a nonempty valid trusted IPv4/IPv6 list for ports 22/80/443; `0.0.0.0/0` and `::/0` are forbidden. Auto-IP can append only an IPv4 host `/32`. SSM-only creates no inbound rules. Outbound/default routes are unchanged. |
 | Bastion sizing/image/metadata | `bastion_instance_type`, `bastion_image_name`, `bastion_image_owner`, `bastion_require_imdsv2`, `bastion_imds_hop_limit` | Optional when bastion enabled. Review image/instance compatibility (default Ubuntu 24.04 amd64), capacity/cost, and metadata policy; hop limit 1–64, usually 1 or 2 for containers needing role access. |
 | S3 | `create_s3_bucket`, `s3_bucket_name`, `s3_bucket_advanced_features` | When creating, non-empty suffix required; final name is lowercase `<prefix>-<s3_bucket_name>` and must be globally available. Advanced features require bucket creation and suffix. |
 | IAM | `create_iam_user`, `create_iam_policies`, `iam_additional_name_patterns` | Policies require user creation. Extra wildcard patterns broaden permissions: leave empty unless explicitly needed. |
@@ -580,7 +580,7 @@ See [Variable Dependencies and Conditional Logic](#variable-dependencies-and-con
 | `bastion_image_name` | `string` | Ubuntu 24.04 Noble AMI pattern | AMI name filter (wildcards supported) |
 | `bastion_image_owner` | `string` | `099720109477` | AMI owner account (Canonical) |
 | `bastion_ssh_private_key_file` | `string` | `null` | Path to existing private key; `null` auto-generates RSA 4096-bit key |
-| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Source CIDRs for ports 22 and 443; empty list opens both to `0.0.0.0/0` |
+| `bastion_ssh_allowed_cidrs` | `list(string)` | `[]` | Trusted IPv4/IPv6 CIDRs for 22/80/443; mandatory in SSH mode; `/0` forbidden |
 | `bastion_include_current_ip` | `bool` | `true` | Auto-add the public IP of the machine running Terraform to SSH/HTTPS allowed CIDRs |
 | `bastion_operator_public_ip` | `string` | `""` | Set manually to skip live IP lookup when corporate network blocks lookup endpoints |
 | `bastion_enable_ssm` | `bool` | `true` | Attach SSM instance profile for Session Manager access |
@@ -933,7 +933,7 @@ The bastion is attached to:
 
 1. **Bastion SG** — ingress rules:
    - **22 (SSH)** and **443 (HTTPS)** from `bastion_ssh_allowed_cidrs` (or `0.0.0.0/0` when the list is empty), plus your current public IP when `bastion_include_current_ip = true` and CIDRs are specified (set `bastion_operator_public_ip` manually if live lookup fails)
-   - **80 (HTTP)** open to `0.0.0.0/0` for ACME HTTP-01 certificate validation (Caddy)
+   - **80 (HTTP)** restricted to the same trusted CIDRs; use DNS-01 rather than opening Internet ingress for ACME
 2. **Intra-cluster SG** — allows communication with private CSK/CCF nodes
 
 ### Caddy configuration
@@ -999,7 +999,7 @@ When `create_iam_user = true` and `create_iam_policies = true`, the module creat
 | Credentials file | `<prefix>-iam-credentials.csv` (mode `0600`, gitignored) |
 | EC2/ELB policy | `ccf-restricted-<prefix>-ec2-policy` — EC2, ELB, EFS, pricing, and tagged-resource discovery actions |
 | Glue policy | `<prefix>-restricted-glue-policy` — read-only Glue catalog access, including `glue:GetDatabases`, across all resources without a prefix condition |
-| IAM policy | `<prefix>-restricted-iam-policy` — role/policy/instance-profile management for `<prefix>-*` resources (plus AWS managed policy attach) |
+| IAM policy | Restricted IAM management: required role boundary, exact approved role ARNs for edits/deletes/PassRole, protected guardrail policies; only SSM core AWS-managed attachment |
 | Route 53 policy | `<prefix>-restricted-route53-policy` — change records in created or referenced hosted zones |
 | S3 policy | `<prefix>-restricted-s3-policy` — bucket-level reads across S3, full object permissions within the stack bucket |
 

@@ -250,7 +250,8 @@ cat "$INPUTS/rendered/manifest.json"
 
 The renderer plans the `identity` and `bastion` modules in a temporary local
 configuration with known IDs. It never uses your deployment state or applies its
-plan. It emits five workload managed-policy JSON files, the EC2 role trust
+plan. It emits five workload managed-policy JSON files, the protected workload
+boundary JSON, the EC2 role trust
 policy, bastion inline policies, gzip/base64/plain-text user data, and an AMI/disk
 settings manifest. The user is disabled **only in this scratch plan** to avoid
 generating credentials; the next section creates it manually.
@@ -263,6 +264,12 @@ not placeholder policies or AdministratorAccess.
 ```bash
 USER_NAME="$PREFIX-csk-ccf-awc-restricted"
 ROLE_NAME="$PREFIX-csk-bastion-ssm"
+BOUNDARY_NAME=$(jq -r '.workload_boundary_policy' "$INPUTS/rendered/manifest.json")
+BOUNDARY_ARN=$(aws iam create-policy --policy-name "$BOUNDARY_NAME" \
+  --policy-document "file://$INPUTS/rendered/$BOUNDARY_NAME.json" \
+  --query Policy.Arn --output text)
+# Workload roles (not this bastion) must use this boundary and be approved separately.
+# See security-hardening.md before handing credentials to IAM-dependent installers.
 aws iam create-user --user-name "$USER_NAME" \
   --tags "Key=Name,Value=$USER_NAME" "Key=Owner,Value=$OWNER"
 while IFS= read -r policy; do
@@ -350,9 +357,21 @@ aws ec2 create-key-pair --key-name "$PREFIX-csk-bastion-keypair" --key-type rsa 
   --query KeyMaterial --output text > "$INPUTS/$PREFIX-bastion-ssh-key.pem"
 chmod 600 "$INPUTS/$PREFIX-bastion-ssh-key.pem"
 TRUSTED_CIDR=203.0.113.10/32 # REPLACE; documentation address is not usable
+python3 - "$TRUSTED_CIDR" <<'PY'
+import ipaddress, sys
+n = ipaddress.ip_network(sys.argv[1], strict=False)
+if n.prefixlen == 0:
+    raise SystemExit("Inbound requires a trusted non-/0 IPv4/IPv6 CIDR")
+PY
 for port in 22 80 443; do
-  aws ec2 authorize-security-group-ingress --group-id "$BASTION_SG" \
-    --protocol tcp --port "$port" --cidr "$TRUSTED_CIDR"
+  if [[ "$TRUSTED_CIDR" == *:* ]]; then
+    aws ec2 authorize-security-group-ingress --group-id "$BASTION_SG" \
+      --ip-permissions "$(jq -cn --arg cidr "$TRUSTED_CIDR" --argjson port "$port" \
+        '[{IpProtocol:"tcp",FromPort:$port,ToPort:$port,Ipv6Ranges:[{CidrIpv6:$cidr}]}]')"
+  else
+    aws ec2 authorize-security-group-ingress --group-id "$BASTION_SG" \
+      --protocol tcp --port "$port" --cidr "$TRUSTED_CIDR"
+  fi
 done
 ```
 
@@ -400,7 +419,7 @@ alone. All resources need `Owner=manual-operator` plus the stated `Name` tag.
 | S3 → Create bucket | General purpose, `<prefix>-ccf-artifacts-<account-id>`, chosen region, Block all public access, versioning Enabled, SSE-S3 encryption. Management lifecycle: noncurrent versions expire after 90 days. Tag Name with exact bucket name. |
 | Route 53 → Hosted zones → Create | Public `<prefix>.<parent-domain>` and private same name associated with new VPC/region. Tag Name exactly the zone domain. Keep public/private IDs separate. |
 | Parent public hosted zone → Create record | NS, child name `<prefix>.<parent-domain>`, TTL 300, all four **public child** NS values. Use approved parent account for cross-account setup. |
-| IAM → Policies → Create policy → JSON | Run renderer section 5 using actual IDs; paste each of the **five** workload policy JSON documents. Name each exactly as `manifest.json`; add Name/Owner tags. Review EC2, ELB, IAM, Glue, Route 53, S3 scopes before save. |
+| IAM → Policies → Create policy → JSON | Run renderer section 5 using actual IDs; first create `manifest.workload_boundary_policy` from its JSON, then the **five** workload policies. Use exact manifest names and Name/Owner tags. Do not attach the boundary to the user/bastion. Review every scope before save. |
 | IAM → Users → Create user | `<prefix>-csk-ccf-awc-restricted`, no console access. Attach all five generated policies. Security credentials → Create access key only if required; download one-time credentials securely. No AdministratorAccess. |
 | IAM → Roles → Create role | EC2 trusted entity; use generated `bastion-trust.json`; name `<prefix>-csk-bastion-ssm`. Attach `AmazonSSMManagedInstanceCore`. Add **every** `bastion_inline_policies` JSON from manifest as an inline policy with its generated name. |
 | IAM instance profile | Creating an EC2 role through Console normally also creates the same-name instance profile. Verify it contains the role. If missing, use the CLI create-instance-profile/add-role commands from section 6 and get-instance-profile from verification; Console has no separate complete profile editor. |
@@ -460,3 +479,12 @@ or [emergency prefix cleanup](cleanup-prefix.md). Console resource deletion orde
 is the same dependency order as the cleanup guide. Remove IAM keys/policies/
 roles/profiles last. Local credentials and SSH keys require separate secure
 deletion after reconciliation.
+
+Security update: role creation must include the protected boundary. Editable/
+passable roles must already exist, be boundary-protected, and be explicitly
+approved. The manifest's boundary policy is created separately and is **not**
+attached to the workload IAM user or bastion. The renderer defaults to no
+approved roles; use the [migration procedure](security-hardening.md) rather than
+restoring broad IAM attachments. Public HTTP-01 ACME is incompatible with
+trusted-only port 80; choose DNS-01. This document does not authorize bypassing
+those inbound guards in Console.

@@ -9,6 +9,27 @@ mock_provider "local" {}
 mock_provider "null" {}
 mock_provider "external" {}
 
+variables {
+  bastion_ssh_allowed_cidrs  = ["203.0.113.10/32"]
+  bastion_include_current_ip = false
+}
+
+run "root_rejects_unrestricted_ipv6" {
+  command = plan
+  variables {
+    prefix                    = "test"
+    aws_region                = "us-east-1"
+    write_cost_report         = false
+    write_csk_prereqs_json    = false
+    bastion_ssh_allowed_cidrs = ["::/0"]
+  }
+  expect_failures = [var.bastion_ssh_allowed_cidrs]
+  override_data {
+    target = module.network.data.aws_availability_zones.csk
+    values = { names = ["us-east-1a"] }
+  }
+}
+
 run "root_defaults_and_optional_outputs" {
   command = plan
 

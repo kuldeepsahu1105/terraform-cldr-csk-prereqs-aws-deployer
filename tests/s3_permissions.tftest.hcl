@@ -9,6 +9,11 @@ provider "aws" {
 
 mock_provider "local" {}
 
+override_data {
+  target = data.aws_caller_identity.current
+  values = { account_id = "123456789012" }
+}
+
 run "bucket_reads_are_unrestricted_but_objects_are_stack_scoped" {
   command = plan
 
