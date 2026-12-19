@@ -227,9 +227,16 @@ variable "bastion_ssh_private_key_file" {
   default     = null
 }
 
+variable "bastion_enable_http" {
+  type        = bool
+  description = "Opt in to bastion TCP 80 ingress from trusted CIDRs. Disabled by default; ignored in SSM-only mode. Does not configure application HTTP-01."
+  default     = false
+  nullable    = false
+}
+
 variable "bastion_ssh_allowed_cidrs" {
   type        = list(string)
-  description = "Trusted IPv4/IPv6 CIDRs for bastion inbound TCP 22, 80 and 443. SSH mode requires a nonempty list. Invalid CIDRs and /0 are rejected; SSM-only creates no bastion ingress."
+  description = "Trusted IPv4/IPv6 CIDRs for bastion inbound TCP 22/443 and optional TCP 80. SSH mode requires a nonempty list. Invalid CIDRs and /0 are rejected; SSM-only creates no bastion ingress."
   default     = []
   nullable    = false
 

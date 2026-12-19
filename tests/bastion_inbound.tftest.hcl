@@ -27,9 +27,23 @@ variables {
   install_ccf_dns_scripts         = false
   ccf_dns_install_user            = "ubuntu"
 }
+run "http_disabled_by_default" {
+  command = plan
+  module { source = "./modules/bastion" }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 0 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_ssh) == 1 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_https) == 1 &&
+      aws_vpc_security_group_egress_rule.bastion[0].cidr_ipv4 == "0.0.0.0/0"
+    )
+    error_message = "Default configuration must omit HTTP without changing SSH, HTTPS or outbound access."
+  }
+}
 run "trusted_ingress_preserves_outbound" {
   command = plan
   module { source = "./modules/bastion" }
+  variables { bastion_enable_http = true }
   assert {
     condition = alltrue([
       for r in concat(
@@ -49,6 +63,7 @@ run "ssm_only_has_no_ingress" {
   command = plan
   module { source = "./modules/bastion" }
   variables {
+    bastion_enable_http       = true
     bastion_ssm_only          = true
     bastion_ssh_allowed_cidrs = []
   }
@@ -80,7 +95,10 @@ run "reject_ipv6_ingress" {
 run "trusted_ipv6_is_family_correct" {
   command = plan
   module { source = "./modules/bastion" }
-  variables { bastion_ssh_allowed_cidrs = ["2001:db8::1/128"] }
+  variables {
+    bastion_ssh_allowed_cidrs = ["2001:db8::1/128"]
+    bastion_enable_http       = true
+  }
   assert {
     condition = alltrue([
       for r in concat(

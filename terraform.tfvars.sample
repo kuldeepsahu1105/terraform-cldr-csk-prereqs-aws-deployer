@@ -101,9 +101,12 @@ create_bastion = true
 ### - SSM only: set bastion_ssm_only = true; no SSH key pair or SSH ingress rules are created.
 bastion_ssh_private_key_file = null
 
-### Trusted inbound IPv4/IPv6 CIDRs are mandatory in SSH mode (ports 22/80/443).
+### Trusted inbound IPv4/IPv6 CIDRs are mandatory in SSH mode (22/443, optional 80).
 ### Empty lists, invalid networks and /0 are rejected. SSM-only creates no ingress.
 bastion_ssh_allowed_cidrs = ["<BASTION_SSH_CIDR>"]
+### No Caddy is used by this deployment; keep bastion HTTP ingress disabled.
+### Application cert-manager HTTP-01 is independent of this bastion setting.
+bastion_enable_http = false
 
 ### Keep true to add the current operator public IP at apply time.
 ### If live IP services are blocked, uncomment bastion_operator_public_ip and set the address explicitly.

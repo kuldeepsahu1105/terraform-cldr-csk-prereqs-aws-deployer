@@ -976,7 +976,8 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 | `bastion_use_eip` | `true` | Associate a dedicated Elastic IP with the bastion |
 | `bastion_enable_ssm` | `true` | Session Manager |
 | `bastion_ssm_only` | `false` | No SSH ingress |
-| `bastion_ssh_allowed_cidrs` | `[]` | SSH/HTTPS sources; empty = open world |
+| `bastion_ssh_allowed_cidrs` | `[]` | Trusted IPv4/IPv6 sources; empty rejected in SSH mode |
+| `bastion_enable_http` | `false` | Optional TCP 80 from trusted CIDRs; ignored in SSM-only mode |
 | `bastion_include_current_ip` | `true` | Auto-add operator IP |
 | `bastion_operator_public_ip` | `""` | Manual IP when lookup blocked |
 | `bastion_require_imdsv2` | `false` | Require IMDSv2 |

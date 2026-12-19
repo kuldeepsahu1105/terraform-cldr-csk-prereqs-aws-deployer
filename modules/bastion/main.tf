@@ -311,7 +311,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_https" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
-  for_each = local.bastion_use_ssh ? toset(local.bastion_allowed_cidrs) : toset([])
+  for_each = local.bastion_use_ssh && var.bastion_enable_http ? toset(local.bastion_allowed_cidrs) : toset([])
 
   security_group_id = aws_security_group.bastion[0].id
   description       = "HTTP from trusted operator CIDR"

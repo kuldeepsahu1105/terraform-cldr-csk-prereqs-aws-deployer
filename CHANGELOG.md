@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Reject unrestricted IPv4/IPv6 bastion ingress, including noncanonical `/0`;
-  trusted IPv6 uses family-correct rules. TCP 22/80/443 share the allowlist;
+  trusted IPv6 uses family-correct rules. TCP 22/443 and optional 80 share the allowlist;
   SSM-only has no ingress. Outbound/default routes are unchanged.
 - Require a protected workload IAM boundary and exact approved roles for
   edits/deletes, attachment and PassRole; prevent changes to guardrails and
@@ -11,6 +11,12 @@
 - Update manual/automated runbooks and IAM artifact generation. Review the
   [before/after audit](SECURITY-REVIEW.md) and
   [required migration](docs/security-hardening.md) before applying.
+- Bastion HTTP ingress defaults off; `bastion_enable_http=true` explicitly opts
+  in to trusted-CIDR TCP 80 access outside SSM-only mode. This does not change
+  application cert-manager's independent HTTP-01 configuration.
+- Repair stale Route 53 regression assertions and document a saved-plan gate
+  rejecting bastion destruction/replacement. Instance, SG, EIP, key, profile
+  and bootstrap configuration are unchanged by the HTTP opt-out.
 
 ## awc-ga-2.0 — 2026-12-03
 

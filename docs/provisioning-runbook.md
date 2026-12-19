@@ -133,6 +133,13 @@ umask 077
 terraform plan -var-file="terraform.tfvars.$PREFIX" -out="$PREFIX.plan"
 terraform show -no-color "$PREFIX.plan"
 # STOP: verify account, region, names, flags, replacements, IAM scope and costs.
+# For an existing bastion, allow ingress-rule removal but reject destruction/
+# replacement of the instance, SG, EIP, keys, profile and supporting resources.
+terraform show -json "$PREFIX.plan" | jq -e '
+  [.resource_changes[]?
+   | select(.address | startswith("module.bastion."))
+   | select(.type != "aws_vpc_security_group_ingress_rule")
+   | select(.change.actions | index("delete"))] | length == 0'
 terraform apply "$PREFIX.plan"
 terraform output
 ```
@@ -143,6 +150,15 @@ tfvars to `apply "$PREFIX.plan"`. Store/clean the plan as sensitive data.
 Equivalent interactive Make flow is `make init-config PREFIX=...`, edit tfvars,
 `make validate PREFIX=...`, `make plan PREFIX=...`, `make apply PREFIX=...`;
 Make re-plans for apply, so review that displayed plan too.
+
+For the single-entry-point bastion, do not approve any destroy/recreate action.
+The HTTP opt-out changes ingress rules only; keep instance, subnet, key mode,
+profile, SG and EIP settings unchanged. Existing `prevent_destroy`, EC2
+termination protection and ignored AMI/bootstrap changes remain in place.
+Before applying tighter rules, verify your actual operator CIDR and a working
+SSM recovery session; port-80 removal can still interrupt anything using HTTP.
+Do not remove lifecycle guards or change state/workspaces to bypass a rejected
+replacement. The check above is a stop gate, not a complete availability guarantee.
 
 ## 3. Validate and hand off
 
@@ -186,7 +202,7 @@ plus configured Route 53 record access; it is not an administrator role.
 | Existing VPC | `create_vpc=false`, real `existing_vpc_id`, non-overlapping explicit subnets. Do not create another IGW in a VPC that already has one; review the private-only/VPN routing alternative. |
 | VPN/private-only | `create_public_subnet=false`, `create_bastion=false`; external VPN/DC and egress routing are operator-managed. |
 | HA | Explicit subnet arrays, one private subnet per AZ for EFS targets. Terraform creates one NAT per public subnet and assigns private routes round-robin. Validate cross-AZ routing and cost; the single-AZ recipe is not HA. |
-| SSH/Caddy public ingress | Set `bastion_ssm_only=false`, supply a nonempty valid trusted IPv4/IPv6 allowlist (no `/0`), choose generated/reused private key, and review ports 22/80/443. SSM-only creates no inbound rules. Use DNS-01 instead of publicly opening HTTP-01 validation. |
+| Bastion ingress | Set `bastion_ssm_only=false`, supply a nonempty valid trusted IPv4/IPv6 allowlist (no `/0`), and choose generated/reused private key. Ports 22/443 remain allowlisted; port 80 defaults off (`bastion_enable_http=false`). Explicit opt-in never opens it publicly. SSM-only creates no inbound rules. Application cert-manager HTTP-01 remains independent on its own ingress. |
 | Legacy CSK public subnet discovery | Opt in to `enable_public_subnet_elb_tag=true` only when required. Never place `internal-elb` on public subnets. |
 | Optional resources off | Disable S3/EFS/IAM/bastion flags deliberately. Managed IAM policies require `create_iam_user=true`; inspect missing output values before installer handoff. |
 | Hosted CCF registration | Default off. Follow `terraform.tfvars.sample`: manual mode validates the handoff but does not register remotely; external mode requires an approved transport and verified endpoint/auth contract. Do not invent an API or store robot/AWS secrets in tfvars. |

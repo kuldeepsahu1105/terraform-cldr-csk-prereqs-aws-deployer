@@ -345,8 +345,10 @@ source. Account-level EBS encryption defaults still apply.
 **Optional SSH mode:** do not mix it into the SSM-only profile accidentally.
 Before launch, create/import `$PREFIX-csk-bastion-keypair`, save the private key
 securely (`0600`), add `--key-name "$PREFIX-csk-bastion-keypair"` to launch, and
-add TCP 22, 80 and 443 ingress on the bastion SG from **approved trusted CIDRs
-only**. A key cannot be added retroactively by changing the EC2 key-name field.
+add TCP 22/443 ingress on the bastion SG from **approved trusted CIDRs only**.
+HTTP ingress defaults off; explicitly opt in only if needed. Application
+cert-manager HTTP-01 on its separate ingress is unaffected. A key cannot be
+added retroactively by changing the EC2 key-name field.
 To create a new key with CLI:
 
 ```bash
@@ -357,13 +359,17 @@ aws ec2 create-key-pair --key-name "$PREFIX-csk-bastion-keypair" --key-type rsa 
   --query KeyMaterial --output text > "$INPUTS/$PREFIX-bastion-ssh-key.pem"
 chmod 600 "$INPUTS/$PREFIX-bastion-ssh-key.pem"
 TRUSTED_CIDR=203.0.113.10/32 # REPLACE; documentation address is not usable
+BASTION_ENABLE_HTTP=false
+[[ "$BASTION_ENABLE_HTTP" =~ ^(true|false)$ ]]
 python3 - "$TRUSTED_CIDR" <<'PY'
 import ipaddress, sys
 n = ipaddress.ip_network(sys.argv[1], strict=False)
 if n.prefixlen == 0:
     raise SystemExit("Inbound requires a trusted non-/0 IPv4/IPv6 CIDR")
 PY
-for port in 22 80 443; do
+PORTS=(22 443)
+if [[ "$BASTION_ENABLE_HTTP" == true ]]; then PORTS+=(80); fi
+for port in "${PORTS[@]}"; do
   if [[ "$TRUSTED_CIDR" == *:* ]]; then
     aws ec2 authorize-security-group-ingress --group-id "$BASTION_SG" \
       --ip-permissions "$(jq -cn --arg cidr "$TRUSTED_CIDR" --argjson port "$port" \
@@ -485,6 +491,6 @@ passable roles must already exist, be boundary-protected, and be explicitly
 approved. The manifest's boundary policy is created separately and is **not**
 attached to the workload IAM user or bastion. The renderer defaults to no
 approved roles; use the [migration procedure](security-hardening.md) rather than
-restoring broad IAM attachments. Public HTTP-01 ACME is incompatible with
-trusted-only port 80; choose DNS-01. This document does not authorize bypassing
-those inbound guards in Console.
+restoring broad IAM attachments. Bastion TCP 80 defaults off; application
+cert-manager HTTP-01 on its independent ingress is not configured here.
+This document does not authorize bypassing those inbound guards in Console.

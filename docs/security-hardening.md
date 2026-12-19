@@ -22,9 +22,12 @@ fail plan validation. Trusted IPv6 is emitted as `cidr_ipv6`, never `cidr_ipv4`.
 This does not enable IPv6 on the VPC/subnets/instance; IPv6 connectivity must
 already be configured separately.
 Operator-IP inclusion can append a `/32` but does not remove this requirement.
-TCP 80 is now restricted too; public HTTP-01 ACME will not work unless validators
-are separately supported by an approved architecture. Use DNS-01 instead.
-Do not modify the rule back to public ingress.
+TCP 80 is disabled by default (`bastion_enable_http=false`). If explicitly enabled,
+it uses the same trusted allowlist and is still omitted in SSM-only mode.
+This deployment no longer uses Caddy; this flag does not remove legacy bootstrap
+software or configure application cert-manager. Application HTTP-01 may remain
+unchanged on its independent reachable ingress. Do not reopen bastion ingress
+for certificate validation; a challenge routed through it would be blocked.
 
 Apply using the original workspace, backend and provisioning identity. Check all
 SGs attached to existing bastions; deleting one public rule does not negate a

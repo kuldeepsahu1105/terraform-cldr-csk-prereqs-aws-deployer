@@ -21,7 +21,8 @@ certification that every AWS configuration is safe. The repository's published
    a nonempty explicit trusted allowlist. Automatic operator-IP discovery cannot
    substitute for that required list. Explicit operator IPs must be a host or
    `/32`.
-2. TCP 22, 80 and 443 use the same approved allowlist. SSM-only creates no bastion
+2. TCP 22, 443 and opt-in 80 use the same approved allowlist. TCP 80 now defaults
+   off (`bastion_enable_http=false`). SSM-only creates no bastion
    inbound rules. Outbound `0.0.0.0/0` and Internet/NAT default routes are unchanged.
 3. Workload CreateRole requires the provisioner-managed permissions boundary.
    Unbounded creation and boundary removal/replacement are denied. The boundary
@@ -55,9 +56,10 @@ certification that every AWS configuration is safe. The repository's published
   The generated boundary is the workload permission ceiling, not an administrator
   policy. It is not attached to the bastion or workload IAM user as an identity
   policy.
-- Restricted public port 80 can break HTTP-01 ACME challenges because public CA
-  validators are not in operator allowlists. Use DNS-01 or privately provisioned
-  certificates; do not restore Internet ingress to make validation pass.
+- Port 80 defaults off because this deployment no longer uses Caddy. Application
+  cert-manager HTTP-01 is separate and may remain unchanged if it has its own
+  reachable ingress. Public CA challenges routed through the restricted bastion
+  would fail; do not restore Internet ingress to make validation pass.
 - A `/1` or other very broad nonzero network is not automatically a trusted
   network. Operators must choose the smallest approved CIDRs. These checks do not
   constrain manual AWS changes, unrelated SGs, downstream controllers, or unions
@@ -81,11 +83,19 @@ The generated boundary is checked against the 6,144-character managed-policy
 limit. No AWS provisioning, destructive cleanup, or IAM simulator calls were run.
 See [security migration](docs/security-hardening.md) for the operational procedure.
 
-Executed: Terraform validation passed; all 23 inbound/IAM/root/S3 regression runs
-passed, including trusted IPv6, canonical/noncanonical IPv6 `/0`, and empty
-role approval. Python cleanup/exporter unit tests passed (23 tests). The full
-Terraform suite still has two pre-existing `bastion_naming` assertion failures:
-they expect the old Route 53 discovery/action set, not the existing additional
-discovery, AAAA-delete and GetChange statements. Neither those assertions nor
-the Route 53 policy were changed by this hardening. These failures are disclosed,
-not counted as successful validation.
+Executed after the HTTP opt-out follow-up: Terraform validation and the full
+Terraform suite passed (26 runs). The two stale `bastion_naming` assertions were
+updated for the existing discovery/action set; additional checks retain exact
+zone scope, AAAA-only deletion and read-only GetChange. The Route 53 policy itself
+was not changed by this follow-up. Python lifecycle/cleanup/exporter tests passed
+(29 tests), including refusal of explicit instance replacement or disabling an
+existing bastion, ignored AMI/bootstrap changes, and an HTTP-flag change on an
+existing mock bastion. No live AWS change or compatibility validation is implied.
+
+The HTTP opt-out changes only ingress-rule selection: no instance, bootstrap,
+security-group attributes, EIP, key or profile modifications. Existing instance
+`prevent_destroy` and termination protection remain unchanged. The runbook's
+saved-plan gate rejects deletion/replacement of bastion resources other than
+ingress rules and was checked against five representative action sets. A live
+saved plan must still be reviewed for drift, lockout and IAM compatibility;
+source checks and mock tests are not a zero-risk availability guarantee.

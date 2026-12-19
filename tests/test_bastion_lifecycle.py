@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BastionLifecycleTests(unittest.TestCase):
-    def exercise(self, changes, replace=False):
+    def exercise(self, changes, replace=False, initial=None):
         destructive = changes.get("create_bastion") is False or replace
         variables = {
             "prefix": "test",
@@ -37,6 +37,7 @@ class BastionLifecycleTests(unittest.TestCase):
             "install_ccf_dns_scripts": False,
             "ccf_dns_install_user": "auto",
         }
+        variables.update(initial or {})
         terraform = os.environ.get("TF", "terraform")
         providers = ROOT / ".terraform" / "providers"
         self.assertTrue(providers.is_dir(), "Run terraform init before the offline lifecycle tests.")
@@ -146,6 +147,9 @@ ASSERTIONS
 
     def test_explicit_replacement_is_blocked(self):
         self.exercise({}, replace=True)
+
+    def test_http_optout_preserves_existing_bastion(self):
+        self.exercise({"bastion_enable_http": False}, initial={"bastion_enable_http": True})
 
     def test_disabling_existing_bastion_is_blocked(self):
         self.exercise({"create_bastion": False})

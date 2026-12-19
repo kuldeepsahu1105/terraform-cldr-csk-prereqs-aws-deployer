@@ -47,6 +47,12 @@ variable "bastion_ssh_private_key_file" {
   type    = string
   default = null
 }
+variable "bastion_enable_http" {
+  type        = bool
+  description = "Opt in to trusted-CIDR TCP 80 ingress; disabled by default and ignored in SSM-only mode."
+  default     = false
+  nullable    = false
+}
 variable "bastion_ssh_allowed_cidrs" {
   type     = list(string)
   nullable = false
