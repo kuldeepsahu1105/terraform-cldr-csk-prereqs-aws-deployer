@@ -1,6 +1,6 @@
 # AWS prerequisites for CSK & CCF
 
-🚀 Build AWS networking and optional bastion, storage, IAM and DNS for Cloudera installers.
+🚀 Build AWS networking and optional bastion, storage, IAM and DNS for Cloudera Service for Kubernetes (CSK), Cloudera Cloud Factory (CCF) and Cloudera Anywhere Cloud (AWC) installers.
 
 **Start here:** [Before you begin](#before-you-begin) · [Sign in](#authenticate) · [Configure](#configure) · [Deploy](#plan-review-apply) · [Cloudera docs](#official-cloudera-references)
 
