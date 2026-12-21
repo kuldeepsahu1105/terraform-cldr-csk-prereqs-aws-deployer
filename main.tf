@@ -95,6 +95,7 @@ module "bastion" {
   bastion_ssh_private_key_file    = var.bastion_ssh_private_key_file
   bastion_ssh_allowed_cidrs       = var.bastion_ssh_allowed_cidrs
   bastion_enable_http             = var.bastion_enable_http
+  bastion_http01_enabled          = var.bastion_http01_enabled
   bastion_include_current_ip      = var.bastion_include_current_ip
   bastion_operator_public_ip      = var.bastion_operator_public_ip
   bastion_enable_ssm              = var.bastion_enable_ssm

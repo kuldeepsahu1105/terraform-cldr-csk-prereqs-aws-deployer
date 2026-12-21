@@ -8,6 +8,7 @@ crash.log
 # Variables
 *.tfvars
 *.tfvars.json
+terraform-inputs.*.yaml
 
 # Overrides
 override.tf

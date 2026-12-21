@@ -53,6 +53,12 @@ variable "bastion_enable_http" {
   default     = false
   nullable    = false
 }
+variable "bastion_http01_enabled" {
+  type        = bool
+  description = "Opt in to public IPv4 TCP 80 for bastion HTTP-01; requires a created, non-SSM-only bastion."
+  default     = false
+  nullable    = false
+}
 variable "bastion_ssh_allowed_cidrs" {
   type     = list(string)
   nullable = false

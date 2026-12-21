@@ -234,6 +234,13 @@ variable "bastion_enable_http" {
   nullable    = false
 }
 
+variable "bastion_http01_enabled" {
+  type        = bool
+  description = "Opt in to public IPv4 TCP 80 for bastion HTTP-01. Requires create_bastion and non-SSM-only mode; does not configure application HTTP-01."
+  default     = false
+  nullable    = false
+}
+
 variable "bastion_ssh_allowed_cidrs" {
   type        = list(string)
   description = "Trusted IPv4/IPv6 CIDRs for bastion inbound TCP 22/443 and optional TCP 80. SSH mode requires a nonempty list. Invalid CIDRs and /0 are rejected; SSM-only creates no bastion ingress."

@@ -24,14 +24,28 @@ already be configured separately.
 Operator-IP inclusion can append a `/32` but does not remove this requirement.
 TCP 80 is disabled by default (`bastion_enable_http=false`). If explicitly enabled,
 it uses the same trusted allowlist and is still omitted in SSM-only mode.
-This deployment no longer uses Caddy; this flag does not remove legacy bootstrap
-software or configure application cert-manager. Application HTTP-01 may remain
-unchanged on its independent reachable ingress. Do not reopen bastion ingress
-for certificate validation; a challenge routed through it would be blocked.
+Separately, `bastion_http01_enabled=true` permits public IPv4 TCP 80 on the
+bastion SG for HTTP-01. It requires `create_bastion=true` and
+`bastion_ssm_only=false`; incompatible settings fail planning. It never opens
+IPv6, and SSH/HTTPS remain restricted. The two HTTP flags can be enabled
+together; disable both to remove all HTTP rules. This opens a public service
+port: enable it only when needed and operate an appropriate HTTP-01 responder.
+Neither flag installs or configures a responder or application cert-manager.
+Application HTTP-01 remains independent on its own ingress.
 
 Apply using the original workspace, backend and provisioning identity. Check all
 SGs attached to existing bastions; deleting one public rule does not negate a
-public rule in another SG. Preserve the bastion's destruction guards.
+public rule in another SG. Historical count-addressed and public-CIDR-keyed HTTP
+rules move to the dedicated public HTTP-01 resource; trusted keys keep their addresses.
+With the new opt-in off, the old public rule is removed. Review a saved plan
+before applying: verify the expected HTTP rule changes, no duplicate public
+rules, and no bastion instance or security group replacement or destruction.
+Resolve unmanaged or independently managed duplicate rules before enabling
+the public rule. Preserve the bastion's destruction guards.
+
+The standalone SG and public HTTP-01 source contract files are also used by
+saved-plan validation in the E2E automation; coordinate changes to their v1
+contents with that consumer.
 
 ## Workload IAM: two-stage approval
 

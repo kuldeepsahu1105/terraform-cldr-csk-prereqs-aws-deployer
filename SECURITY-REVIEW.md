@@ -21,8 +21,9 @@ certification that every AWS configuration is safe. The repository's published
    a nonempty explicit trusted allowlist. Automatic operator-IP discovery cannot
    substitute for that required list. Explicit operator IPs must be a host or
    `/32`.
-2. TCP 22, 443 and opt-in 80 use the same approved allowlist. TCP 80 now defaults
-   off (`bastion_enable_http=false`). SSM-only creates no bastion
+2. TCP 22, 443 and trusted opt-in 80 use the approved allowlist. TCP 80 defaults
+   off; `bastion_http01_enabled=true` separately permits public IPv4 TCP 80.
+   SSM-only rejects public HTTP-01 and creates no bastion
    inbound rules. Outbound `0.0.0.0/0` and Internet/NAT default routes are unchanged.
 3. Workload CreateRole requires the provisioner-managed permissions boundary.
    Unbounded creation and boundary removal/replacement are denied. The boundary
@@ -56,10 +57,9 @@ certification that every AWS configuration is safe. The repository's published
   The generated boundary is the workload permission ceiling, not an administrator
   policy. It is not attached to the bastion or workload IAM user as an identity
   policy.
-- Port 80 defaults off because this deployment no longer uses Caddy. Application
-  cert-manager HTTP-01 is separate and may remain unchanged if it has its own
-  reachable ingress. Public CA challenges routed through the restricted bastion
-  would fail; do not restore Internet ingress to make validation pass.
+- Port 80 defaults off. Public bastion HTTP-01 requires an explicit opt-in and
+  an independently configured responder. Application cert-manager HTTP-01 is
+  separate and may remain unchanged if it has its own reachable ingress.
 - A `/1` or other very broad nonzero network is not automatically a trusted
   network. Operators must choose the smallest approved CIDRs. These checks do not
   constrain manual AWS changes, unrelated SGs, downstream controllers, or unions

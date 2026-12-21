@@ -2,7 +2,7 @@
 
 This runbook covers **this repository's AWS prerequisites**, not installation of
 CSK, CCF, AWC, or every resource those products can subsequently create.
-Read [security migration](security-hardening.md) first: inbound `/0` is rejected,
+Read [security migration](security-hardening.md) first: trusted CIDR lists reject `/0`,
 SSM-only has no ingress, and workload IAM creation requires a protected boundary.
 Role edits/deletes and PassRole require exact approved, boundary-protected roles.
 Choose exactly one creation path per deployment:
@@ -151,6 +151,19 @@ Equivalent interactive Make flow is `make init-config PREFIX=...`, edit tfvars,
 `make validate PREFIX=...`, `make plan PREFIX=...`, `make apply PREFIX=...`;
 Make re-plans for apply, so review that displayed plan too.
 
+For the optional YAML input, copy `terraform-inputs.yaml.sample` to
+`terraform-inputs.<PREFIX>.yaml`, restrict its permissions and edit it. Use
+`make plan PREFIX=<PREFIX> YAML_CONFIG=terraform-inputs.<PREFIX>.yaml PLAN_FILE=<PREFIX>.plan`,
+review the saved plan including the stop gate above, then
+`make apply PREFIX=<PREFIX> PLAN_FILE=<PREFIX>.plan`. The YAML prefix must match
+`PREFIX`; unknown keys fail. Terraform's `yamldecode` subset is supported,
+not HCL expressions or multiple YAML documents. Omitted values use Terraform
+defaults; automatic tfvars and environment variables still follow Terraform
+precedence. Terraform and Python 3 are required. The temporary converted input
+is permission-restricted and removed after planning; YAML and saved plans may
+contain secrets and must be protected. YAML is not supported by Make destroy,
+onboarding, or direct `terraform -var-file`.
+
 For the single-entry-point bastion, do not approve any destroy/recreate action.
 The HTTP opt-out changes ingress rules only; keep instance, subnet, key mode,
 profile, SG and EIP settings unchanged. Existing `prevent_destroy`, EC2
@@ -202,7 +215,7 @@ plus configured Route 53 record access; it is not an administrator role.
 | Existing VPC | `create_vpc=false`, real `existing_vpc_id`, non-overlapping explicit subnets. Do not create another IGW in a VPC that already has one; review the private-only/VPN routing alternative. |
 | VPN/private-only | `create_public_subnet=false`, `create_bastion=false`; external VPN/DC and egress routing are operator-managed. |
 | HA | Explicit subnet arrays, one private subnet per AZ for EFS targets. Terraform creates one NAT per public subnet and assigns private routes round-robin. Validate cross-AZ routing and cost; the single-AZ recipe is not HA. |
-| Bastion ingress | Set `bastion_ssm_only=false`, supply a nonempty valid trusted IPv4/IPv6 allowlist (no `/0`), and choose generated/reused private key. Ports 22/443 remain allowlisted; port 80 defaults off (`bastion_enable_http=false`). Explicit opt-in never opens it publicly. SSM-only creates no inbound rules. Application cert-manager HTTP-01 remains independent on its own ingress. |
+| Bastion ingress | Set `bastion_ssm_only=false`, supply a nonempty valid trusted IPv4/IPv6 allowlist (no `/0`), and choose generated/reused private key. Ports 22/443 remain allowlisted. Port 80 defaults off; `bastion_enable_http` permits trusted CIDRs, while `bastion_http01_enabled` separately permits public IPv4 TCP 80 for bastion HTTP-01. SSM-only creates no inbound rules and cannot enable public HTTP-01. Application cert-manager HTTP-01 remains independent. Review [migration guidance](security-hardening.md) before applying. |
 | Legacy CSK public subnet discovery | Opt in to `enable_public_subnet_elb_tag=true` only when required. Never place `internal-elb` on public subnets. |
 | Optional resources off | Disable S3/EFS/IAM/bastion flags deliberately. Managed IAM policies require `create_iam_user=true`; inspect missing output values before installer handoff. |
 | Hosted CCF registration | Default off. Follow `terraform.tfvars.sample`: manual mode validates the handoff but does not register remotely; external mode requires an approved transport and verified endpoint/auth contract. Do not invent an API or store robot/AWS secrets in tfvars. |

@@ -204,14 +204,6 @@ resource "aws_route_table_association" "csk_private" {
 # ------- Security Groups -------
 
 # Intra-cluster traffic
-resource "aws_security_group" "csk" {
-  vpc_id      = local.vpc_id
-  name        = local.sg_intra_name
-  description = "Intra-cluster traffic [${var.prefix}]"
-
-  tags = merge(local.common_tags, { Name = local.sg_intra_name })
-}
-
 resource "aws_vpc_security_group_ingress_rule" "csk" {
   security_group_id            = aws_security_group.csk.id
   description                  = "Self-reference ingress rule"

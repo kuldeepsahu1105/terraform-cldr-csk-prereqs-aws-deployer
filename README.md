@@ -978,12 +978,34 @@ Only **`prefix`** and **`aws_region`** lack defaults in `variables.tf`. The samp
 | `bastion_ssm_only` | `false` | No SSH ingress |
 | `bastion_ssh_allowed_cidrs` | `[]` | Trusted IPv4/IPv6 sources; empty rejected in SSH mode |
 | `bastion_enable_http` | `false` | Optional TCP 80 from trusted CIDRs; ignored in SSM-only mode |
+| `bastion_http01_enabled` | `false` | Public IPv4 TCP 80 for bastion HTTP-01; requires a created, non-SSM-only bastion |
 | `bastion_include_current_ip` | `true` | Auto-add operator IP |
 | `bastion_operator_public_ip` | `""` | Manual IP when lookup blocked |
 | `bastion_require_imdsv2` | `false` | Require IMDSv2 |
 | `bastion_imds_hop_limit` | `1` | Metadata hop limit |
 | `bastion_install_ccf_dns_scripts` | `true` | Install the CCF DNS toolkit on a created bastion |
 | `bastion_ccf_dns_install_user` | `auto` | Toolkit owner/home: `auto`, `root`, `ec2-user`, or `ubuntu` |
+
+With both HTTP settings `false`, the bastion has no TCP 80 ingress.
+`bastion_enable_http` allows trusted CIDRs; `bastion_http01_enabled` separately
+allows public IPv4. Neither changes application ingress. Public bastion HTTP-01
+does not install or configure an ACME responder. Review [security and migration guidance](docs/security-hardening.md)
+before enabling it or upgrading an existing deployment.
+
+For Make-based deployments, `terraform-inputs.yaml.sample` is an alternative
+to tfvars. Copy it to `terraform-inputs.<PREFIX>.yaml`, edit it, and run:
+
+```bash
+make plan PREFIX=<PREFIX> YAML_CONFIG=terraform-inputs.<PREFIX>.yaml PLAN_FILE=<PREFIX>.plan
+terraform show <PREFIX>.plan
+make apply PREFIX=<PREFIX> PLAN_FILE=<PREFIX>.plan
+```
+
+YAML plans require a new saved-plan filename; apply uses that exact reviewed
+plan, not the YAML again. Treat the YAML and plan as sensitive files. YAML is
+supported only for Make plan/apply, not direct `terraform -var-file`, destroy,
+or configuration-onboarding commands. It uses Terraform's `yamldecode` subset;
+Python 3 and Terraform are required.
 
 ### S3, IAM, EFS, Route 53, exports
 

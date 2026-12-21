@@ -34,10 +34,55 @@ case "${ACTION}" in
     prereqs_suggest_next workspace "${PREREQS_PREFIX:-}"
     ;;
   plan|apply|destroy)
-    prepare_terraform
+    if [[ -n "${YAML_CONFIG:-}" && "${ACTION}" != "plan" ]]; then
+      die "YAML_CONFIG is supported for make plan only; apply its saved plan without YAML_CONFIG."
+    fi
+    if [[ "${ACTION}" == "apply" && -n "${PLAN_FILE:-}" ]]; then
+      [[ -n "${PREFIX:-}" ]] || die "PREFIX is required when applying a saved plan."
+      plan_path="${PLAN_FILE}"
+      [[ "${plan_path}" = /* ]] || plan_path="${TF_ROOT}/${plan_path}"
+      [[ -f "${plan_path}" ]] || die "Saved plan file not found: ${PLAN_FILE}"
+      PREREQS_PREFIX="${PREFIX}"
+      terraform_init_if_needed
+      current_workspace="$("${TF}" -chdir="${TF_ROOT}" workspace show)" || die "Cannot determine current Terraform workspace."
+      if [[ "${current_workspace}" != "${PREREQS_PREFIX}" ]]; then
+        "${TF}" -chdir="${TF_ROOT}" workspace select "${PREREQS_PREFIX}" || die "Saved-plan workspace does not exist: ${PREREQS_PREFIX}"
+      fi
+      ui_section "Terraform apply saved plan · ${PREREQS_PREFIX}"
+      ui_note "Saved plan: ${PLAN_FILE}"
+      "${TF}" -chdir="${TF_ROOT}" apply "${PLAN_FILE}" "$@"
+      prereqs_suggest_next apply "${PREREQS_PREFIX}"
+      exit 0
+    fi
+    if [[ -n "${PLAN_FILE:-}" && "${ACTION}" != "plan" ]]; then
+      die "PLAN_FILE is supported only by make plan and make apply."
+    fi
+    if [[ -n "${YAML_CONFIG:-}" ]]; then
+      [[ -n "${PREFIX:-}" ]] || die "PREFIX is required with YAML_CONFIG."
+      [[ -n "${PLAN_FILE:-}" ]] || die "PLAN_FILE is required with YAML_CONFIG so apply uses the reviewed saved plan."
+      [[ -f "${YAML_CONFIG}" ]] || die "YAML input file not found: ${YAML_CONFIG}"
+      plan_path="${PLAN_FILE}"
+      [[ "${plan_path}" = /* ]] || plan_path="${TF_ROOT}/${plan_path}"
+      [[ ! -e "${plan_path}" ]] || die "Saved plan already exists; choose a new PLAN_FILE: ${PLAN_FILE}"
+      require_cmd python3
+      yaml_tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/prereqs-yaml.XXXXXXXX")"
+      trap 'rm -f -- "${yaml_tmp_dir}/inputs.tfvars.json"; rmdir -- "${yaml_tmp_dir}"' EXIT
+      umask 077
+      python3 "${TF_ROOT}/scripts/yaml_to_tfvars.py" "${YAML_CONFIG}" "${yaml_tmp_dir}/inputs.tfvars.json" "${PREFIX}"
+      PREREQS_PREFIX="${PREFIX}"
+      PREREQS_TFVARS="${yaml_tmp_dir}/inputs.tfvars.json"
+      terraform_init_if_needed
+      ensure_tf_workspace "${PREREQS_PREFIX}"
+    else
+      prepare_terraform
+    fi
     mapfile -d '' VAR_ARGS < <(terraform_var_args)
     ui_section "Terraform ${ACTION} · ${PREREQS_PREFIX:-legacy}"
-    ui_note "tfvars: ${PREREQS_TFVARS}"
+    if [[ -n "${YAML_CONFIG:-}" ]]; then
+      ui_note "YAML input: ${YAML_CONFIG}"
+    else
+      ui_note "tfvars: ${PREREQS_TFVARS}"
+    fi
     if [[ "${ACTION}" == "apply" ]] && flag_enabled "${TF_AUTO_APPROVE:-no}"; then
       ui_note "Auto-approve enabled (TF_AUTO_APPROVE=yes)"
       "${TF}" -chdir="${TF_ROOT}" apply -auto-approve "${VAR_ARGS[@]}" "$@"
@@ -46,7 +91,11 @@ case "${ACTION}" in
     elif [[ "${ACTION}" == "destroy" ]]; then
       "${TF}" -chdir="${TF_ROOT}" destroy "${VAR_ARGS[@]}" "$@"
     else
-      "${TF}" -chdir="${TF_ROOT}" plan "${VAR_ARGS[@]}" "$@"
+      if [[ -n "${PLAN_FILE:-}" ]]; then
+        "${TF}" -chdir="${TF_ROOT}" plan -out="${PLAN_FILE}" "${VAR_ARGS[@]}" "$@"
+      else
+        "${TF}" -chdir="${TF_ROOT}" plan "${VAR_ARGS[@]}" "$@"
+      fi
     fi
     case "${ACTION}" in
       plan) prereqs_suggest_next plan "${PREREQS_PREFIX:-}" ;;

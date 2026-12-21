@@ -33,6 +33,7 @@ run "http_disabled_by_default" {
   assert {
     condition = (
       length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 0 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_http01) == 0 &&
       length(aws_vpc_security_group_ingress_rule.bastion_ssh) == 1 &&
       length(aws_vpc_security_group_ingress_rule.bastion_https) == 1 &&
       aws_vpc_security_group_egress_rule.bastion[0].cidr_ipv4 == "0.0.0.0/0"
@@ -59,6 +60,62 @@ run "trusted_ingress_preserves_outbound" {
     error_message = "Outbound access must remain unchanged."
   }
 }
+run "public_http01_is_ipv4_tcp80_only" {
+  command = plan
+  module { source = "./modules/bastion" }
+  variables { bastion_http01_enabled = true }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 0 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_http01) == 1 &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].cidr_ipv4 == "0.0.0.0/0" &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].cidr_ipv6 == null &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].ip_protocol == "tcp" &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].from_port == 80 &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].to_port == 80 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_ssh) == 1 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_https) == 1
+    )
+    error_message = "Public opt-in must create exactly one IPv4 TCP 80 rule and leave SSH/HTTPS restricted."
+  }
+}
+run "public_and_trusted_http_are_distinct" {
+  command = plan
+  module { source = "./modules/bastion" }
+  variables {
+    bastion_http01_enabled    = true
+    bastion_enable_http       = true
+    bastion_ssh_allowed_cidrs = ["203.0.113.10/32", "203.0.113.10/32", "2001:db8::1/128"]
+  }
+  assert {
+    condition = (
+      length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 2 &&
+      length(aws_vpc_security_group_ingress_rule.bastion_http01) == 1 &&
+      aws_vpc_security_group_ingress_rule.bastion_http01[0].cidr_ipv6 == null &&
+      aws_vpc_security_group_ingress_rule.bastion_http_acme["2001:db8::1/128"].cidr_ipv6 == "2001:db8::1/128"
+    )
+    error_message = "Combined opt-ins must avoid duplicate CIDRs and preserve explicitly trusted IPv6."
+  }
+}
+run "reject_public_http01_in_ssm_only" {
+  command = plan
+  module { source = "./modules/bastion" }
+  variables {
+    bastion_ssm_only          = true
+    bastion_ssh_allowed_cidrs = []
+    bastion_http01_enabled    = true
+  }
+  expect_failures = [null_resource.bastion_http01_validation]
+}
+run "reject_public_http01_without_bastion" {
+  command = plan
+  module { source = "./modules/bastion" }
+  variables {
+    create_bastion         = false
+    bastion_http01_enabled = true
+  }
+  expect_failures = [null_resource.bastion_http01_validation]
+}
 run "ssm_only_has_no_ingress" {
   command = plan
   module { source = "./modules/bastion" }
@@ -70,7 +127,8 @@ run "ssm_only_has_no_ingress" {
   assert {
     condition = (length(aws_vpc_security_group_ingress_rule.bastion_ssh) == 0 &&
       length(aws_vpc_security_group_ingress_rule.bastion_https) == 0 &&
-    length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 0)
+      length(aws_vpc_security_group_ingress_rule.bastion_http_acme) == 0 &&
+    length(aws_vpc_security_group_ingress_rule.bastion_http01) == 0)
     error_message = "SSM-only must not create ingress, including TCP 80."
   }
 }

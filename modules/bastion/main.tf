@@ -262,26 +262,6 @@ resource "aws_iam_instance_profile" "bastion_ssm" {
   })
 }
 
-resource "aws_security_group" "bastion" {
-  count       = var.create_bastion ? 1 : 0
-  name        = local.bastion_sg_name
-  description = "SSH, HTTPS, and ACME HTTP access to bastion host [${var.prefix}]"
-  vpc_id      = var.vpc_id
-
-  tags = merge(var.common_tags, { Name = local.bastion_sg_name })
-  lifecycle {
-    precondition {
-      condition = !local.bastion_use_ssh || (
-        length(local.bastion_allowed_cidrs) > 0 && alltrue([
-          for cidr in local.bastion_allowed_cidrs :
-          can(cidrhost(cidr, 0)) && try(tonumber(split("/", cidr)[1]) > 0, false)
-        ])
-      )
-      error_message = "Effective bastion inbound CIDRs, including discovered operator IP, must be valid restricted IPv4/IPv6 networks."
-    }
-  }
-}
-
 resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
   for_each = local.bastion_use_ssh ? toset(local.bastion_allowed_cidrs) : toset([])
 
@@ -322,6 +302,27 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_http_acme" {
   to_port           = 80
 
   tags = merge(var.common_tags, { Name = "${local.bastion_sg_name}-http-acme" })
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.bastion_http_acme[0]
+  to   = aws_vpc_security_group_ingress_rule.bastion_http_acme["0.0.0.0/0"]
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.bastion_http_acme["0.0.0.0/0"]
+  to   = aws_vpc_security_group_ingress_rule.bastion_http01[0]
+}
+
+resource "null_resource" "bastion_http01_validation" {
+  count = var.bastion_http01_enabled ? 1 : 0
+
+  lifecycle {
+    precondition {
+      condition     = var.create_bastion && !var.bastion_ssm_only
+      error_message = "bastion_http01_enabled requires create_bastion=true and bastion_ssm_only=false; it opens public IPv4 TCP 80."
+    }
+  }
 }
 
 resource "aws_vpc_security_group_egress_rule" "bastion" {

@@ -1,0 +1,44 @@
+# Alternative input for: make plan PREFIX=<prefix> YAML_CONFIG=<file> PLAN_FILE=<new-plan>
+# Copy to terraform-inputs.<prefix>.yaml, restrict its permissions, and edit.
+# Keys are root Terraform variable names; omitted keys use their Terraform defaults.
+prefix: "<PREFIX>"
+aws_region: "us-east-1"
+tags:
+  Owner: "coe-pse-apac"
+
+create_vpc: true
+vpc_cidr: "10.0.0.0/16"
+enable_private_subnet_internal_elb_tag: true
+create_public_subnet: true
+create_bastion: true
+
+# SSH mode requires approved trusted IPv4/IPv6 CIDRs; /0 is never accepted here.
+bastion_ssh_allowed_cidrs:
+  - "<BASTION_SSH_CIDR>"
+bastion_ssh_private_key_file: null
+bastion_include_current_ip: true
+bastion_enable_ssm: true
+bastion_ssm_only: false
+
+# Both false: no bastion TCP 80 ingress.
+# bastion_enable_http: true permits TCP 80 only from trusted bastion CIDRs.
+# bastion_http01_enabled: true permits public IPv4 TCP 80 for bastion HTTP-01.
+# Public HTTP-01 requires a created, non-SSM-only bastion and a separate responder.
+# Application ingress/cert-manager HTTP-01 is independent of both settings.
+bastion_enable_http: false
+bastion_http01_enabled: false
+
+write_csk_prereqs_json: true
+write_cost_report: true
+cost_use_dynamic_pricing: true
+create_s3_bucket: true
+s3_bucket_name: "ccf-artifacts"
+s3_bucket_advanced_features: false
+create_iam_user: true
+create_iam_policies: true
+create_efs: true
+parent_hosted_zone: "<PARENT_HOSTED_ZONE>"
+create_public_hosted_zone: true
+create_parent_ns_delegation: true
+create_acm_certificate: false
+create_private_hosted_zone: true

@@ -15,11 +15,20 @@ TF      ?= terraform
 PREFIX  ?=
 export PREFIX
 TF_AUTO_APPROVE ?= no
+YAML_CONFIG ?=
+PLAN_FILE ?=
+export YAML_CONFIG PLAN_FILE
 PYTHON ?= python3
 INVENTORY ?=
 PRICES ?=
 COST_CONFIG ?=
 BILLING ?=
+
+ifneq ($(strip $(YAML_CONFIG)),)
+ifneq ($(strip $(filter-out plan,$(if $(MAKECMDGOALS),$(MAKECMDGOALS),help))),)
+$(error YAML_CONFIG is supported for make plan only; apply its saved plan without YAML_CONFIG)
+endif
+endif
 
 .PHONY: help help-more init-config list-prefixes show-config show-bastion show-outputs \
 	init validate fmt fmt-check dashboard-test test plan apply destroy workspace outputs output-json \
@@ -68,6 +77,7 @@ test:
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_e2e_checkout_paths.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_bastion_bootstrap.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_bastion_lifecycle.py' -v
+	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_yaml_input.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_ccf_tagged_resources_policy.py' -v
 	@$(PYTHON) -m unittest discover -s "$(TF_ROOT)/tests" -p 'test_ccf_dns_bash_compatibility.py' -v
 	@bash "$(TF_ROOT)/tests/module-architecture.sh"

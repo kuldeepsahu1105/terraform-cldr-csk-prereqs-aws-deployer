@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-- Reject unrestricted IPv4/IPv6 bastion ingress, including noncanonical `/0`;
-  trusted IPv6 uses family-correct rules. TCP 22/443 and optional 80 share the allowlist;
+- Support optional YAML input for Make plans, with a reviewed saved plan required
+  for applying those inputs; existing tfvars commands remain unchanged.
+- Add default-off `bastion_http01_enabled` for public IPv4 TCP 80 on a created,
+  non-SSM-only bastion, independently of trusted HTTP and application ingress.
+  Preserve the legacy public HTTP rule's state address via a move.
+- Reject unrestricted IPv4/IPv6 bastion trusted CIDRs, including noncanonical `/0`;
+  trusted IPv6 uses family-correct rules. TCP 22/443 and trusted optional 80 share the allowlist;
   SSM-only has no ingress. Outbound/default routes are unchanged.
 - Require a protected workload IAM boundary and exact approved roles for
   edits/deletes, attachment and PassRole; prevent changes to guardrails and
