@@ -11,6 +11,8 @@ vpc_cidr: "10.0.0.0/16"
 enable_private_subnet_internal_elb_tag: true
 create_public_subnet: true
 create_bastion: true
+# Set false to use the bastion's automatically assigned public IP instead.
+bastion_use_eip: true
 
 # SSH mode requires approved trusted IPv4/IPv6 CIDRs; /0 is never accepted here.
 bastion_ssh_allowed_cidrs:

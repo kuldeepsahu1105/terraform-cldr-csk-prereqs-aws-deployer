@@ -62,6 +62,29 @@ case "${ACTION}" in
       [[ -f "${plan_path}" ]] || die "Saved plan file not found: ${PLAN_FILE}"
       PREREQS_PREFIX="${PREFIX}"
       terraform_init_if_needed
+      require_cmd python3
+      python3 - "${TF}" "${TF_ROOT}" "${plan_path}" "${PREREQS_PREFIX}" <<'PY'
+import json
+import subprocess
+import sys
+
+terraform, root, plan, expected_prefix = sys.argv[1:]
+try:
+    result = subprocess.run(
+        [terraform, "-chdir=" + root, "show", "-json", plan],
+        capture_output=True, check=True,
+    )
+except (OSError, subprocess.CalledProcessError):
+    sys.exit("ERROR: Cannot inspect saved plan with terraform show -json.")
+try:
+    prefix = json.loads(result.stdout)["variables"]["prefix"]["value"]
+    if not isinstance(prefix, str) or not prefix:
+        raise ValueError
+except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+    sys.exit("ERROR: Saved plan has a missing or malformed prefix.")
+if prefix != expected_prefix:
+    sys.exit("ERROR: Saved plan prefix does not match PREFIX.")
+PY
       current_workspace="$("${TF}" -chdir="${TF_ROOT}" workspace show)" || die "Cannot determine current Terraform workspace."
       if [[ "${current_workspace}" != "${PREREQS_PREFIX}" ]]; then
         "${TF}" -chdir="${TF_ROOT}" workspace select "${PREREQS_PREFIX}" || die "Saved-plan workspace does not exist: ${PREREQS_PREFIX}"

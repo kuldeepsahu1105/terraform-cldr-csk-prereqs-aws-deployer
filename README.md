@@ -1023,7 +1023,8 @@ make apply PREFIX=<PREFIX> PLAN_FILE=<PREFIX>.plan
 ```
 
 YAML plans require a new saved-plan filename; apply uses that exact reviewed
-plan, not the YAML again. YAML planning rejects `terraform.tfvars`,
+plan, not the YAML again. Before any saved-plan apply, the wrapper verifies
+that the plan's prefix matches `PREFIX`. YAML planning rejects `terraform.tfvars`,
 `terraform.tfvars.json`, and `*.auto.tfvars[.json]` in the Terraform root:
 move them elsewhere first to prevent unintended input inheritance. Terraform
 environment variables and CLI arguments can still affect inputs; review them

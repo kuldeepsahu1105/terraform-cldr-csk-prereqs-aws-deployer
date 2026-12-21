@@ -99,6 +99,9 @@ import json, os, sys
 args = sys.argv[1:]
 if "console" in args:
     os.execv(os.environ["REAL_TERRAFORM"], [os.environ["REAL_TERRAFORM"], *args])
+if "show" in args and "-json" in args:
+    print(json.dumps({"variables": {"prefix": {"value": "test"}}}))
+    sys.exit(0)
 with open(os.environ["TRACE"], "a") as out:
     if "plan" in args:
         vararg = next(arg for arg in args if arg.startswith("-var-file="))
@@ -148,6 +151,58 @@ if "workspace" in args and "select" in args and os.environ.get("MISSING_WORKSPAC
                 )
                 self.assertNotEqual(rejected.returncode, 0)
                 self.assertIn("supported for make plan only", rejected.stderr)
+
+    def test_saved_plan_prefix_is_checked_before_workspace_selection(self):
+        cases = (
+            ("matching", '{"variables":{"prefix":{"value":"test"}}}', 0, None),
+            ("mismatch", '{"variables":{"prefix":{"value":"other"}}}', 0,
+             "Saved plan prefix does not match PREFIX"),
+            ("missing", '{"variables":{}}', 0, "missing or malformed prefix"),
+            ("null", '{"variables":{"prefix":{"value":null}}}', 0, "missing or malformed prefix"),
+            ("non-string", '{"variables":{"prefix":{"value":42}}}', 0, "missing or malformed prefix"),
+            ("invalid-json", 'sensitive-value', 0, "missing or malformed prefix"),
+            ("show-failed", 'sensitive-value', 1, "Cannot inspect saved plan"),
+        )
+        for name, output, show_exit, error in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                shutil.copytree(ROOT / "scripts", root / "scripts")
+                plan = root / "saved.plan"
+                plan.write_text("saved")
+                trace = root / "trace"
+                fake = root / "fake-terraform"
+                fake.write_text("""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+with open(os.environ["TRACE"], "a") as out:
+    out.write(" ".join(args[1:]) + "\\n")
+if "show" in args and "-json" in args:
+    print(os.environ["SHOW_OUTPUT"])
+    print("sensitive-value", file=sys.stderr)
+    sys.exit(int(os.environ["SHOW_EXIT"]))
+if "workspace" in args and "show" in args:
+    print("other")
+""")
+                fake.chmod(0o700)
+                env = {
+                    **os.environ, "TF": str(fake), "PREFIX": "test", "PLAN_FILE": str(plan),
+                    "TRACE": str(trace), "SHOW_OUTPUT": output, "SHOW_EXIT": str(show_exit),
+                }
+                result = subprocess.run(
+                    ["bash", str(root / "scripts" / "tf-wrap.sh"), "apply"],
+                    cwd=root, env=env, text=True, capture_output=True,
+                )
+                calls = trace.read_text()
+                self.assertNotIn("sensitive-value", result.stdout + result.stderr)
+                if error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, result.stderr)
+                    self.assertNotIn("workspace", calls)
+                    self.assertNotIn("apply", calls)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("workspace select test", calls)
+                    self.assertIn("apply " + str(plan), calls)
 
 
 if __name__ == "__main__":
