@@ -1023,7 +1023,11 @@ make apply PREFIX=<PREFIX> PLAN_FILE=<PREFIX>.plan
 ```
 
 YAML plans require a new saved-plan filename; apply uses that exact reviewed
-plan, not the YAML again. Treat the YAML and plan as sensitive files. YAML is
+plan, not the YAML again. YAML planning rejects `terraform.tfvars`,
+`terraform.tfvars.json`, and `*.auto.tfvars[.json]` in the Terraform root:
+move them elsewhere first to prevent unintended input inheritance. Terraform
+environment variables and CLI arguments can still affect inputs; review them
+and the saved plan. Treat the YAML and plan as sensitive files. YAML is
 supported only for Make plan/apply, not direct `terraform -var-file`, destroy,
 or configuration-onboarding commands. It uses Terraform's `yamldecode` subset;
 Python 3 and Terraform are required.

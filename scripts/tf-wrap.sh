@@ -14,6 +14,24 @@ source "${TF_ROOT}/scripts/lib/next_steps.sh"
 
 require_cmd terraform
 
+reject_yaml_autoloaded_tfvars() {
+  local file
+  local files=()
+  shopt -s nullglob dotglob
+  for file in "${TF_ROOT}/terraform.tfvars" "${TF_ROOT}/terraform.tfvars.json" \
+    "${TF_ROOT}"/*.auto.tfvars "${TF_ROOT}"/*.auto.tfvars.json; do
+    if [[ -e "${file}" || -L "${file}" ]]; then
+      files+=("${file}")
+    fi
+  done
+  shopt -u nullglob dotglob
+  if ((${#files[@]})); then
+    echo "ERROR: YAML plans cannot run with automatically loaded Terraform variable files in ${TF_ROOT}:" >&2
+    printf '  %q\n' "${files[@]}" >&2
+    die "Remove or relocate these files before planning; Terraform would load them alongside the YAML input."
+  fi
+}
+
 case "${ACTION}" in
   init)
     ui_result ok "terraform init · ${TF_ROOT}"
@@ -64,6 +82,7 @@ case "${ACTION}" in
       plan_path="${PLAN_FILE}"
       [[ "${plan_path}" = /* ]] || plan_path="${TF_ROOT}/${plan_path}"
       [[ ! -e "${plan_path}" ]] || die "Saved plan already exists; choose a new PLAN_FILE: ${PLAN_FILE}"
+      reject_yaml_autoloaded_tfvars
       require_cmd python3
       yaml_tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/prereqs-yaml.XXXXXXXX")"
       trap 'rm -f -- "${yaml_tmp_dir}/inputs.tfvars.json"; rmdir -- "${yaml_tmp_dir}"' EXIT
@@ -92,6 +111,9 @@ case "${ACTION}" in
       "${TF}" -chdir="${TF_ROOT}" destroy "${VAR_ARGS[@]}" "$@"
     else
       if [[ -n "${PLAN_FILE:-}" ]]; then
+        if [[ -n "${YAML_CONFIG:-}" ]]; then
+          reject_yaml_autoloaded_tfvars
+        fi
         "${TF}" -chdir="${TF_ROOT}" plan -out="${PLAN_FILE}" "${VAR_ARGS[@]}" "$@"
       else
         "${TF}" -chdir="${TF_ROOT}" plan "${VAR_ARGS[@]}" "$@"

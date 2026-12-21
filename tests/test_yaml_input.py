@@ -55,6 +55,35 @@ tags: {Owner: team}
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(output.exists())
 
+    def test_yaml_plan_rejects_auto_loaded_variable_files(self):
+        names = (
+            "terraform.tfvars", "terraform.tfvars.json", "other.auto.tfvars",
+            "other.auto.tfvars.json", ".hidden.auto.tfvars", ".hidden.auto.tfvars.json",
+        )
+        for name in names:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                shutil.copytree(ROOT / "scripts", root / "scripts")
+                source = root / "input.yaml"
+                source.write_text("prefix: test\n")
+                (root / name).write_text("")
+                trace = root / "terraform-called"
+                fake = root / "fake-terraform"
+                fake.write_text(f"#!/bin/sh\ntouch '{trace}'\nexit 1\n")
+                fake.chmod(0o700)
+                env = {
+                    **os.environ, "TF": str(fake), "PREFIX": "test",
+                    "YAML_CONFIG": str(source), "PLAN_FILE": str(root / "test.plan"),
+                }
+                result = subprocess.run(
+                    ["bash", str(root / "scripts" / "tf-wrap.sh"), "plan"],
+                    cwd=root, env=env, text=True, capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                self.assertIn("automatically loaded Terraform variable files", result.stderr)
+                self.assertFalse(trace.exists())
+
     def test_make_plan_and_apply_use_saved_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

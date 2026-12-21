@@ -157,9 +157,12 @@ For the optional YAML input, copy `terraform-inputs.yaml.sample` to
 review the saved plan including the stop gate above, then
 `make apply PREFIX=<PREFIX> PLAN_FILE=<PREFIX>.plan`. The YAML prefix must match
 `PREFIX`; unknown keys fail. Terraform's `yamldecode` subset is supported,
-not HCL expressions or multiple YAML documents. Omitted values use Terraform
-defaults; automatic tfvars and environment variables still follow Terraform
-precedence. Terraform and Python 3 are required. The temporary converted input
+not HCL expressions or multiple YAML documents. YAML planning rejects
+`terraform.tfvars`, `terraform.tfvars.json`, and `*.auto.tfvars[.json]` in
+the Terraform root; move them elsewhere before planning. Omitted values may
+still come from Terraform environment variables or CLI arguments, otherwise
+they use defaults. Review those inputs and the saved plan. Terraform and Python
+3 are required. The temporary converted input
 is permission-restricted and removed after planning; YAML and saved plans may
 contain secrets and must be protected. YAML is not supported by Make destroy,
 onboarding, or direct `terraform -var-file`.
