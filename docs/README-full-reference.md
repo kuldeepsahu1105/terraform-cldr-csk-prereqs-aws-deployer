@@ -162,7 +162,7 @@ flowchart LR
 ```
 
 Dashed links represent conditional resources or handoffs; installers and their
-workloads are outside this module. See the [main architecture diagram](../README.md#aws-infrastructure-what-terraform-builds)
+workloads are outside this module. See the [detailed architecture diagram](aws-operator-reference.md#aws-infrastructure-what-terraform-builds)
 for the optional outbound network path.
 
 ### Resource relationships
@@ -423,7 +423,7 @@ cost_use_dynamic_pricing=true → aws CLI + jq required at plan/apply
 
 ## Pre-run Configuration Checklist
 
-Use this checklist before the [README run sequences](../README.md#quick-start), whether using Make, direct Terraform, or the legacy single-file workflow. Only `prefix` and `aws_region` have no Terraform defaults; other values below become required by the selected workflow or must be reviewed for your environment. `terraform.tfvars.sample` is a **source template**, not a deployment-ready environment: it enables public networking, bastion, EFS, S3, IAM, and DNS even though several module defaults are off.
+Use this checklist before the [run sequences](aws-operator-reference.md#quick-start), whether using Make, direct Terraform, or the legacy single-file workflow. Only `prefix` and `aws_region` have no Terraform defaults; other values below become required by the selected workflow or must be reviewed for your environment. `terraform.tfvars.sample` is a **source template**, not a deployment-ready environment: it enables public networking, bastion, EFS, S3, IAM, and DNS even though several module defaults are off.
 
 ### Files to edit and files not to edit
 
@@ -487,7 +487,7 @@ For a fresh environment, configure before `terraform init`. For an existing stat
 
 1. Edit sources and complete the identity/input/backend checks above. Ensure the intended workspace and prefix match; avoid leaving an unrelated `terraform.tfvars` or `*.auto.tfvars` beside per-prefix inputs, because Terraform auto-loads those too.
 2. For configuration-only checks without backend initialization, use the existing CI sequence: `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`. Init downloads providers/modules and updates local initialization data; it does not provision AWS resources. Validate checks configuration, **not** your selected tfvars, identity, CIDR availability, or permissions. Use a separate clean checkout for backend-disabled checks on an already initialized deployment.
-3. Follow the [README workflow](../README.md#quick-start): normal `terraform init`, then create/select the intended workspace (Make handles this). Make users can run `make show-config PREFIX=coetest`, `make fmt-check`, and `make validate PREFIX=coetest`. **`make validate` runs normal init**, not CI's backend-disabled init.
+3. Follow the [runbook](../README.md#configure): normal `terraform init`, then create/select the intended workspace (Make handles this). Make users can run `make show-config PREFIX=coetest`, `make fmt-check`, and `make validate PREFIX=coetest`. **`make validate` runs normal init**, not CI's backend-disabled init.
 4. Review `make show-config` output as a convenience check, not exhaustive validation: it initializes/selects a workspace, uses simple text matching, and may flag owner/domain/CIDR fields even when a feature is disabled. It does not reliably detect copied sample IPs or every placeholder/flag mismatch; use the conditional checklist above. For valid configurations it rejects, use direct Terraform after manual review rather than inventing values to satisfy the helper.
 5. Run `make plan PREFIX=coetest` or `terraform plan -var-file=terraform.tfvars.coetest` and inspect it. Plan is **not offline**: it reads AWS and may call operator-IP/pricing services, but does not apply infrastructure changes. Reconfirm account, region, workspace, CIDRs, ingress, DNS ownership, enabled resources, and unexpected replacements/deletions.
 6. Only after review, run the matching apply command. Keep `TF_AUTO_APPROVE` unset or `no` for interactive review. Retrieve outputs from the same workspace; securely hand generated artifacts to downstream installers. Do not print the credentials CSV, private key, or full state/JSON outputs into shared logs.
@@ -496,7 +496,7 @@ No dedicated Markdown test suite is configured here. The CI checks above validat
 
 ## Quick Start
 
-Use the maintained [README Quick Start](../README.md#quick-start) for the Make, direct per-prefix, and legacy command sequences, after completing the [pre-run checklist](#pre-run-configuration-checklist).
+Use the [detailed Quick Start](aws-operator-reference.md#quick-start) for the Make, direct per-prefix, and legacy command sequences, after completing the [pre-run checklist](#pre-run-configuration-checklist).
 
 ### Collect outputs for downstream installers
 
