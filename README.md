@@ -2,11 +2,13 @@
 
 🚀 Build AWS networking and optional bastion, storage, IAM and DNS for Cloudera installers.
 
+**Start here:** [Before you begin](#before-you-begin) · [Sign in](#authenticate) · [Configure](#configure) · [Deploy](#plan-review-apply) · [Cloudera docs](#official-cloudera-references)
+
 **[Configuration checklist](docs/README-full-reference.md#pre-run-configuration-checklist)** · **[Detailed reference](docs/aws-operator-reference.md)** · **[Provisioning & teardown](docs/provisioning-runbook.md)** · **[Security guidance](docs/security-hardening.md)**
 
----
+<a id="before-you-begin"></a>
 
-## Before you begin
+## 🧭 Before you begin
 
 | Requirement | Check |
 |---|---|
@@ -19,7 +21,9 @@
 > [!IMPORTANT]
 > Samples enable chargeable resources and contain placeholders. Review inputs before deploying. Protect state, plans, credentials, keys and exports; workspaces are not an AWS permission boundary.
 
-## Authenticate
+<a id="authenticate"></a>
+
+## 🔐 Authenticate
 
 For IAM Identity Center, get the start URL or issuer URL, SSO region, target account and provisioning role from your administrator:
 
@@ -33,7 +37,9 @@ aws configure get region --profile "$AWS_PROFILE"
 
 Confirm the account and role. Terraform uses the profile in the same shell; explicit credential environment variables or provider configuration can override it, and backend credentials can differ. For other credential providers, follow your organization's login procedure and verify with `aws sts get-caller-identity`. Never commit credentials.
 
-## Configure
+<a id="configure"></a>
+
+## 📝 Configure
 
 Choose **one** path. Replace `awcdev` consistently; in tfvars, set `prefix = "awcdev"`, region, domain, connectivity and optional resources.
 
@@ -62,7 +68,9 @@ Direct Terraform has no equivalent to `make show-config`; review the [checklist]
 > [!NOTE]
 > Prefer SSM-only bastion access. SSH requires approved nonempty CIDRs and rejects `/0`. Dynamic pricing defaults on and requires AWS CLI and `jq`; set `cost_use_dynamic_pricing = false` to avoid live lookup.
 
-## Plan, review, apply
+<a id="plan-review-apply"></a>
+
+## 🚀 Plan, review, apply
 
 Use the **same backend and workspace** throughout. Run `umask 077` before planning to protect the saved plan.
 
@@ -80,7 +88,9 @@ Use the **same backend and workspace** throughout. Run `umask 077` before planni
 |---|---|
 | `make apply PREFIX=awcdev PLAN_FILE=awcdev.plan` | `terraform apply awcdev.plan` |
 
-## YAML alternative
+<a id="yaml-alternative"></a>
+
+## 📄 YAML alternative
 
 Make can plan from the [YAML sample](terraform-inputs.yaml.sample). Terraform cannot consume this YAML directly, and Make destroy does not accept it.
 
@@ -101,7 +111,9 @@ terraform show -no-color awcdev.plan
 
 After review, apply with either saved-plan command above, without passing `YAML_CONFIG`. See the [YAML restrictions](docs/provisioning-runbook.md#2-initialize-plan-approve-apply).
 
-## Verify and hand off
+<a id="verify-and-hand-off"></a>
+
+## ✅ Verify and hand off
 
 | Task | Make | Direct Terraform |
 |---|---|---|
@@ -115,7 +127,9 @@ Securely hand off the generated prerequisites JSON when enabled. Check cloud-ini
 > [!WARNING]
 > Normal destroy is blocked by the bastion destruction guard. Review the [teardown guidance](docs/provisioning-runbook.md) and verified off-host backups; never bypass lifecycle protection. For orphaned resources, see [emergency cleanup](docs/cleanup-prefix.md).
 
-## Official Cloudera references
+<a id="official-cloudera-references"></a>
+
+## 🔗 Official Cloudera references
 
 Use documentation for your product and version; this deployer may not cover every requirement.
 
@@ -125,7 +139,9 @@ Use documentation for your product and version; this deployer may not cover ever
 
 CCF references alone do not cover all AWC requirements.
 
-## More resources
+<a id="more-resources"></a>
+
+## 📚 More resources
 
 [Manual AWS creation](docs/manual-creation.md) · [DNS toolkit](scripts/ccf-dns/README.md) · [Grafana](dashboards/grafana/README.md) · [Changelog](CHANGELOG.md) · [Full historical reference](docs/README-full-reference.md)
 
