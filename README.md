@@ -70,6 +70,9 @@ For Cloudera Cloud Factory (CCF) 2.0, consult the official
 [AWS requirements](https://docs.cloudera.com/cloudera-cloud-factory/2.0/prerequisites/topics/ccf-aws-aws-requirements.html)
 and [common non-air-gapped installation prerequisites](https://docs.cloudera.com/cloudera-cloud-factory/2.0/prerequisites/topics/ccf-prereq-prerequisites-for-installing-cloudera-cloud-factory.html).
 
+For the Cloudera Service for Kubernetes (CSK) layer, see the
+[CSK cluster prerequisites for air-gapped CCF 2.0 installations](https://docs.cloudera.com/cloudera-cloud-factory/2.0/prerequisites/topics/ccf-prereq-ag-cloudera-service-for-kubernetes-cluster-for-cloudera-cloud-factory.html).
+
 Cloudera's documentation for your product and version is authoritative; this
 deployer may not cover every requirement. The CCF references alone are not a
 complete set of AWC requirements.
