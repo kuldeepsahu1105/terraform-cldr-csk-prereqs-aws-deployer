@@ -11,6 +11,7 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 ## Table of contents
 
 - [Start here](#start-here)
+- [Official Cloudera references](#official-cloudera-references)
 - [Quick Start](#quick-start)
 - [Grafana dashboards](#grafana-dashboards)
 - [Deployment models](#deployment-models)
@@ -55,6 +56,23 @@ This module is **step 1** of the CSK/CCF workflow. It provisions VPC networking 
 | End-to-end automation, validation, teardown and coverage | [AWS provisioning runbook](docs/provisioning-runbook.md) |
 | AWS Console / CLI creation with copy/paste inputs | [Manual creation runbook](docs/manual-creation.md) |
 | Source-traceable offline TXT/JSON/CSV costs and billed costs | [Cost report v1](docs/cost-report.md) |
+
+---
+
+## Official Cloudera references
+
+For Cloudera Anywhere Cloud (AWC) 2.0, review the
+[infrastructure overview](https://docs.cloudera.com/cloudera-anywhere-cloud/2.0/installation/topics/awc-setting-up-infrastructure-overview.html),
+[AWS requirements](https://docs.cloudera.com/cloudera-anywhere-cloud/2.0/installation/topics/ccf-aws-aws-requirements.html),
+and [preparation of CCF for AWC](https://docs.cloudera.com/cloudera-anywhere-cloud/2.0/installation/topics/awc-preparing-ccf-for-awc.html).
+
+For Cloudera Cloud Factory (CCF) 2.0, consult the official
+[AWS requirements](https://docs.cloudera.com/cloudera-cloud-factory/2.0/prerequisites/topics/ccf-aws-aws-requirements.html)
+and [common non-air-gapped installation prerequisites](https://docs.cloudera.com/cloudera-cloud-factory/2.0/prerequisites/topics/ccf-prereq-prerequisites-for-installing-cloudera-cloud-factory.html).
+
+Cloudera's documentation for your product and version is authoritative; this
+deployer may not cover every requirement. The CCF references alone are not a
+complete set of AWC requirements.
 
 ---
 
