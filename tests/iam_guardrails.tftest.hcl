@@ -39,9 +39,21 @@ run "protected_boundary_and_approved_role_management" {
     condition = alltrue([
       for s in jsondecode(data.aws_iam_policy_document.ccf_restricted_iam[0].json).Statement :
       !contains(try(tolist(s.Action), [s.Action]), "iam:PassRole") ||
-      try(toset(s.Resource), toset([s.Resource])) == toset(var.iam_approved_role_arns)
+      try(toset(s.Resource), toset([s.Resource])) == toset(var.iam_approved_role_arns) || (
+        try(s.Sid, "") == "PassNodeRoles" &&
+        toset(flatten([s.Resource])) == toset(local.iam_node_role_arns) &&
+        try(s.Condition.StringEquals["iam:PassedToService"], "") == "ec2.amazonaws.com"
+      )
     ])
-    error_message = "PassRole must target only exact approved roles."
+    error_message = "PassRole must target only exact approved roles or node roles passed to EC2."
+  }
+  assert {
+    condition = alltrue([
+      for s in jsondecode(data.aws_iam_policy_document.ccf_restricted_iam[0].json).Statement :
+      try(s.Condition.ArnEquals["iam:PermissionsBoundary"], "") == local.iam_boundary_arn
+      if contains(["ManageBoundedRolePolicies", "AttachPoliciesToBoundedRoles"], try(s.Sid, ""))
+    ])
+    error_message = "Policy changes on installer-created roles must require the protected boundary."
   }
   assert {
     condition = anytrue([
@@ -67,7 +79,10 @@ run "protected_boundary_and_approved_role_management" {
       for s in jsondecode(data.aws_iam_policy_document.workload_boundary[0].json).Statement :
       alltrue([
         for a in try(tolist(s.Action), [s.Action]) :
-        !startswith(a, "iam:") || contains(["iam:Get*", "iam:List*"], a)
+        !startswith(a, "iam:") || contains(["iam:Get*", "iam:List*"], a) || (
+          a == "iam:CreateServiceLinkedRole" &&
+          try(s.Condition.StringEquals["iam:AWSServiceName"], "") == "elasticloadbalancing.amazonaws.com"
+        )
       ])
     ]) && length(data.aws_iam_policy_document.workload_boundary[0].minified_json) <= 6144
     error_message = "Boundary must fit AWS limits and must not allow IAM writes or privilege escalation."
@@ -107,9 +122,13 @@ run "no_approved_roles_means_no_pass_or_edit" {
       s.Effect != "Allow" || !anytrue([
         for a in try(tolist(s.Action), [s.Action]) :
         contains(["iam:PassRole", "iam:PutRolePolicy", "iam:DeleteRole", "iam:AttachRolePolicy"], a)
-      ])
+      ]) ||
+      contains(["ManageBoundedRolePolicies", "AttachPoliciesToBoundedRoles"], try(s.Sid, "")) &&
+      try(s.Condition.ArnEquals["iam:PermissionsBoundary"], "") == local.iam_boundary_arn ||
+      contains(["ManageNodeRoles", "PassNodeRoles"], try(s.Sid, "")) &&
+      toset(flatten([s.Resource])) == toset(local.iam_node_role_arns)
     ])
-    error_message = "Empty role approval must fail closed for PassRole, role edits/deletes and attachment."
+    error_message = "Without approved roles, only boundary-protected or node roles may be managed or passed."
   }
 }
 run "reject_unbounded_approved_role" {

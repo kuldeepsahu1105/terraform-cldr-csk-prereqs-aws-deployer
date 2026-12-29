@@ -49,6 +49,10 @@ contents with that consumer.
 
 ## Workload IAM: two-stage approval
 
+Installer node roles do not need this: a role created with the boundary can get
+its policies immediately, and prefix `*-controlplane`/`*-worker` roles can be
+passed to EC2 and deleted. Use the steps below for any other workload role.
+
 1. With `iam_approved_role_arns=[]`, review/apply to create the workload boundary
    and update the restricted IAM policy. New CreateRole calls must provide the
    `iam_workload_boundary_arn` output. Provisioning operators review trust policies

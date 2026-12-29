@@ -33,6 +33,7 @@ ui_target "make show-bastion PREFIX=<name>" "Print all connect commands + key pa
 
 ui_section "Optional"
 ui_target "make cost-report PREFIX=<name> INVENTORY=... PRICES=... COST_CONFIG=..." "Offline TXT/JSON/CSV; see docs/cost-report.md"
+ui_target "make man" "Operator manual by topic (make man TOPIC=errors)"
 ui_target "make help-more" "All Makefile targets"
 ui_target "make outputs PREFIX=<name>" "Key terraform outputs"
 ui_target "make destroy PREFIX=<name>" "Teardown this PREFIX workspace"

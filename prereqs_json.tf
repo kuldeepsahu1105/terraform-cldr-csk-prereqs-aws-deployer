@@ -27,6 +27,8 @@ locals {
       arn  = module.storage.arn
     } : null
     iam_user_name = var.create_iam_user ? module.identity.user_name : null
+    # Installers using the restricted user must set this boundary on every role they create.
+    iam_workload_boundary_arn = var.create_iam_user && var.create_iam_policies ? module.identity.workload_boundary_arn : null
     route53 = {
       public_zone  = module.dns.public_zone
       private_zone = module.dns.private_zone

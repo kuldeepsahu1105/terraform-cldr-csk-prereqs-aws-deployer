@@ -27,6 +27,11 @@ locals {
     "arn:${data.aws_partition.current.partition}:iam::*:role/${pattern}"
   ]
 
+  iam_node_role_arns = [
+    for pair in setproduct(local.iam_resource_name_patterns, ["controlplane", "worker"]) :
+    "arn:${data.aws_partition.current.partition}:iam::*:role/${pair[0]}-${pair[1]}"
+  ]
+
   iam_csk_policy_arns = [
     for pattern in local.iam_policy_name_patterns :
     "arn:${data.aws_partition.current.partition}:iam::*:policy/${pattern}"
@@ -367,6 +372,56 @@ data "aws_iam_policy_document" "ccf_restricted_iam" {
     resources = local.iam_protected_policy_arns
   }
 
+  # The boundary condition lets installers manage roles they create without a second apply.
+  statement {
+    sid       = "ManageBoundedRolePolicies"
+    effect    = "Allow"
+    actions   = ["iam:PutRolePolicy", "iam:DeleteRolePolicy"]
+    resources = local.iam_csk_role_arns
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.iam_boundary_arn]
+    }
+  }
+
+  statement {
+    sid       = "AttachPoliciesToBoundedRoles"
+    effect    = "Allow"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = local.iam_csk_role_arns
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.iam_boundary_arn]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "iam:PolicyARN"
+      values   = local.iam_attachable_policy_arns
+    }
+  }
+
+  # These actions cannot be conditioned on the boundary, so they are limited to node role names.
+  statement {
+    sid       = "ManageNodeRoles"
+    effect    = "Allow"
+    actions   = ["iam:DeleteRole", "iam:TagRole", "iam:UntagRole"]
+    resources = local.iam_node_role_arns
+  }
+
+  statement {
+    sid       = "PassNodeRoles"
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = local.iam_node_role_arns
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+
   dynamic "statement" {
     for_each = length(var.iam_approved_role_arns) > 0 ? [1] : []
     content {
@@ -477,6 +532,38 @@ data "aws_iam_policy_document" "workload_boundary" {
     effect    = "Deny"
     actions   = ["sts:AssumeRole*"]
     resources = ["*"]
+  }
+  # Cloud controller, load balancer controller and EBS CSI actions used by CSK node role policies.
+  statement {
+    sid    = "KubernetesNodeControllers"
+    effect = "Allow"
+    actions = [
+      "acm:DescribeCertificate",
+      "acm:ListCertificates",
+      "autoscaling:Describe*",
+      "ec2:CreateRoute",
+      "ec2:CreateSnapshot",
+      "ec2:DeleteSnapshot",
+      "kms:DescribeKey",
+      "shield:DescribeProtection",
+      "shield:GetSubscriptionState",
+      "wafv2:AssociateWebACL",
+      "wafv2:DisassociateWebACL",
+      "wafv2:GetWebACL",
+      "wafv2:GetWebACLForResource",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "LoadBalancerServiceLinkedRole"
+    effect    = "Allow"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/aws-service-role/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["elasticloadbalancing.amazonaws.com"]
+    }
   }
   statement {
     sid       = "ReadOnlyIAM"

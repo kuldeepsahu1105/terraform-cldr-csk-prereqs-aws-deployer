@@ -42,6 +42,10 @@ help:
 help-more:
 	@bash "$(SCRIPTS)/show-help-more.sh"
 
+.PHONY: man
+man:
+	@bash "$(SCRIPTS)/man.sh" "$(TOPIC)"
+
 init-config:
 	@bash "$(SCRIPTS)/init-config.sh" "$(if $(filter command line,$(origin PREFIX)),$(PREFIX),)"
 

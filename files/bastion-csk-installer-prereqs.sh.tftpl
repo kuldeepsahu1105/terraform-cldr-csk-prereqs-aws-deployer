@@ -225,8 +225,17 @@ log "=== 3. Install Ansible Core ==="
 # =============================================================
 log "=== 4. Install Ansible Collections ==="
 mkdir -p /usr/share/ansible/collections
-"$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections \
-  ansible.posix ansible.utils ansible.netcommon community.general kubernetes.core community.kubernetes
+for attempt in 1 2 3; do
+  if "$${VENV_DIR}/bin/ansible-galaxy" collection install -p /usr/share/ansible/collections \
+    ansible.posix ansible.utils ansible.netcommon community.general kubernetes.core community.kubernetes; then
+    break
+  elif ((attempt < 3)); then
+    sleep 20
+  else
+    log "Ansible Galaxy unavailable; installing the collections bundled with the PyPI ansible package"
+    "$${VENV_DIR}/bin/pip" install ansible "ansible-core==$${ANSIBLE_CORE_VERSION}"
+  fi
+done
 
 # =============================================================
 # 5. Install OpenTofu

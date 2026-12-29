@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add `make man [TOPIC=...]`, a man-style operator manual (`docs/MANUAL.md`).
+
+- Fix CSK install failing with `AccessDenied` on node roles: the restricted user
+  can manage policies on boundary-protected prefix roles and delete/pass prefix
+  `*-controlplane`/`*-worker` roles; the boundary allows node controller actions.
+  `prereqs.json` now exports `iam_workload_boundary_arn`. Run
+  `make prereqs-apply` to update existing stacks.
+- New bastion bootstrap retries Ansible Galaxy and, if it stays unavailable,
+  installs the collections from the PyPI `ansible` package.
 - Fix new bastion bootstrap failing with `EXPKEYSIG`: install kubectl from the
   current stable Kubernetes apt repository instead of the retired `v1.30` one.
   Existing bastions are not changed (`user_data` is ignored after creation).

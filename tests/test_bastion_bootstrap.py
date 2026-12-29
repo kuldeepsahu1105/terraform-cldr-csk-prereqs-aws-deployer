@@ -726,6 +726,19 @@ apt-get(){
                 "ansible.netcommon community.general kubernetes.core community.kubernetes",
             ])
 
+            galaxy.write_text("#!/bin/sh\nexit 1\n")
+            pip = root / "bin/pip"
+            pip.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$CALLS"\n')
+            pip.chmod(0o755)
+            result = subprocess.run(
+                ["bash", "-eu", "-c", 'mkdir(){ :; }; sleep(){ :; }; log(){ :; }\n' + step],
+                capture_output=True, text=True, timeout=10,
+                env={**os.environ, "VENV_DIR": directory, "CALLS": str(root / "calls"),
+                     "ANSIBLE_CORE_VERSION": "9.9.9"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / "calls").read_text().splitlines(), ["install ansible ansible-core==9.9.9"])
+
     def test_aws_cli_v2_is_installed_during_logged_bootstrap(self):
         template = (ROOT / "files/bastion-csk-installer-prereqs.sh.tftpl").read_text()
         install_step = template.index('log "=== Install AWS CLI v2 ==="')

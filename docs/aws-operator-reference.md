@@ -730,13 +730,15 @@ When `create_iam_user = true` and `create_iam_policies = true`:
 | Credentials | `<prefix>-iam-credentials.csv` (gitignored) |
 | Policies | EC2/ELB, Glue, IAM (`<prefix>-*` roles + `ccf-restricted-<prefix>-*` policy attach), Route 53, S3 — five guardrail policies |
 
-Workload role creation requires the protected `iam_workload_boundary_arn`. Role
-edits/deletes, attachment and PassRole require exact, existing,
-boundary-protected `iam_approved_role_arns`. Custom prefix policies remain
-editable; the user cannot modify its five guardrails or boundary. Only
+Workload role creation requires the protected `iam_workload_boundary_arn`.
+Installer-created prefix roles that carry it can receive inline/approved
+policies; prefix `*-controlplane` and `*-worker` roles can also be deleted,
+tagged and passed to EC2. Other edits/deletes and PassRole require exact,
+existing, boundary-protected `iam_approved_role_arns`. Custom prefix policies
+remain editable; the user cannot modify its five guardrails or boundary. Only
 `AmazonSSMManagedInstanceCore` is AWS-managed attachable. See the
 [two-stage migration](security-hardening.md); installers must supply the
-boundary and may need adaptation.
+boundary.
 
 > **Critical:** The IAM user can only manage resources whose names start with `<prefix>-`. Downstream CSK, CCF, and AWC installers **must use the same prefix** or you will see `AccessDenied` on `iam:CreateRole`, `ec2:RunInstances`, etc.
 

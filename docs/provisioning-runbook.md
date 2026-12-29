@@ -4,7 +4,8 @@ This runbook covers **this repository's AWS prerequisites**, not installation of
 CSK, CCF, AWC, or every resource those products can subsequently create.
 Read [security migration](security-hardening.md) first: trusted CIDR lists reject `/0`,
 SSM-only has no ingress, and workload IAM creation requires a protected boundary.
-Role edits/deletes and PassRole require exact approved, boundary-protected roles.
+Role edits/deletes and PassRole require exact approved, boundary-protected roles,
+except installer node roles created with the boundary (see security migration).
 Choose exactly one creation path per deployment:
 
 - **Terraform (recommended):** this runbook; state tracks dependencies.

@@ -96,8 +96,10 @@ ui_note() {
 
 ui_kv() {
   local key="$1" val="$2"
-  printf -v _pad '%*s' 18 ''
-  ui_stream "  ${UI_DIM}${key}:${UI_RESET}${_pad:0:$((18 - ${#key}))}${val}"
+  local width=$((18 - ${#key}))
+  ((width > 0)) || width=1
+  printf -v _pad '%*s' "${width}" ''
+  ui_stream "  ${UI_DIM}${key}:${UI_RESET}${_pad}${val}"
 }
 
 ui_ok() { ui_stream "  ${UI_GREEN}✓${UI_RESET}  $*"; }

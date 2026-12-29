@@ -29,10 +29,15 @@ certification that every AWS configuration is safe. The repository's published
    Unbounded creation and boundary removal/replacement are denied. The boundary
    permits workload actions but not IAM writes, PassRole or STS AssumeRole;
    attaching a more permissive inline/custom policy cannot exceed that ceiling.
-4. Role edits/deletes, inline policies, attachments and PassRole are available
-   only for exact `iam_approved_role_arns`. Terraform reads each approved existing
-   role and fails if it lacks this stack's boundary or is not the exact ARN.
-   Newly created roles require a second provisioning review/apply to approve.
+4. Arbitrary role edits and PassRole are available only for exact
+   `iam_approved_role_arns`; Terraform fails if an approved role lacks this
+   stack's boundary or is not the exact ARN. So that installers can finish in one
+   run, the user may also manage inline/attached policies on prefix roles that
+   carry the boundary, and delete, tag and pass (to EC2 only) prefix roles named
+   `*-controlplane` or `*-worker`. Residual risk: AWS cannot condition delete,
+   tag or PassRole on the boundary, so any role with those names is covered.
+   The boundary also allows the node controller actions (routes, snapshots, ACM,
+   KMS describe, WAF association and ELB service-linked role creation).
 5. Only `AmazonSSMManagedInstanceCore` remains AWS-managed attachable by the
    restricted user. Prefix-scoped customer policies may still be created,
    updated and deleted, but explicit Deny protects the five provisioner guardrail
