@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix `Workload boundary exceeds AWS managed-policy size`: compact the boundary's
+  S3 bucket-metadata reads so it fits the 6,144 character limit.
 - Add `make man [TOPIC=...]`, a man-style operator manual (`docs/MANUAL.md`).
 
 - Fix CSK install failing with `AccessDenied` on node roles: the restricted user

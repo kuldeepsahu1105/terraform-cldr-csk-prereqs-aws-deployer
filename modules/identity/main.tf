@@ -527,6 +527,13 @@ data "aws_iam_policy_document" "workload_boundary" {
     data.aws_iam_policy_document.ccf_restricted_route53[0].json,
     data.aws_iam_policy_document.ccf_restricted_s3[0].json,
   ]
+  # Same bucket-metadata reads as the S3 policy, compacted to fit the 6,144 character limit.
+  statement {
+    sid       = "AllowBucketRead"
+    effect    = "Allow"
+    actions   = ["s3:GetBucket*", "s3:Get*Configuration", "s3:ListBucket*", "s3:ListTagsForResource"]
+    resources = ["arn:${data.aws_partition.current.partition}:s3:::*"]
+  }
   statement {
     sid       = "PreventRoleChaining"
     effect    = "Deny"

@@ -99,6 +99,37 @@ run "protected_boundary_and_approved_role_management" {
     error_message = "Boundary must explicitly prevent role chaining, including resource-based trust grants."
   }
 }
+run "boundary_fits_with_full_length_inputs" {
+  command = plan
+  module { source = "./modules/identity" }
+  variables {
+    prefix                       = "long-customer-prefix"
+    aws_region                   = "ap-southeast-1"
+    common_tags                  = {}
+    root_path                    = "."
+    vpc_id                       = "vpc-0123456789abcdef0"
+    s3_bucket_arn                = "arn:aws:s3:::long-customer-prefix-ccf-artifacts"
+    efs_file_system_arn          = "arn:aws:elasticfilesystem:ap-southeast-1:123456789012:file-system/fs-0123456789abcdef0"
+    route53_public_zone_arn      = "arn:aws:route53:::hostedzone/Z0123456789ABCDEFGHIJ"
+    route53_private_zone_arn     = "arn:aws:route53:::hostedzone/Z9876543210ABCDEFGHIJ"
+    create_iam_user              = false
+    create_iam_policies          = true
+    iam_additional_name_patterns = []
+    iam_approved_role_arns       = []
+  }
+  assert {
+    condition     = length(data.aws_iam_policy_document.workload_boundary[0].minified_json) <= 6144
+    error_message = "Boundary must fit AWS limits with full-length stack values."
+  }
+  assert {
+    condition = alltrue([
+      for s in jsondecode(data.aws_iam_policy_document.workload_boundary[0].json).Statement :
+      !contains(flatten([s.Action]), "s3:Get*") && !contains(flatten([s.Action]), "s3:GetObject*")
+      if try(s.Sid, "") == "AllowBucketRead"
+    ])
+    error_message = "Compacted bucket reads must not include object reads."
+  }
+}
 run "no_approved_roles_means_no_pass_or_edit" {
   command = plan
   module { source = "./modules/identity" }
