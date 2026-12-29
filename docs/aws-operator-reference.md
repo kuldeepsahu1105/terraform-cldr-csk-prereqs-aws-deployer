@@ -616,7 +616,7 @@ Set `bastion_ssm_only = true` for Session Manager only — no SSH key or inbound
 
 ### Pre-installed tools
 
-Docker · Podman · Ansible 2.20 (Ubuntu 26.04) / 2.17 (older image overrides) · OpenTofu 1.6 · ORAS · Flux · kubectl 1.30 · Helm · k9s · jq · yq · kind · clusterctl · Caddy · AWS CLI v2
+Docker · Podman · Ansible 2.20 (Ubuntu 26.04) / 2.17 (older image overrides) · OpenTofu 1.6 · ORAS · Flux · kubectl (current stable) · Helm · k9s · jq · yq · kind · clusterctl · Caddy · AWS CLI v2
 
 Versions are pinned in `local.bastion_tool_versions` (`modules/bastion/main.tf`). The shared Python venv at `/opt/csk-venv` auto-activates for all users in interactive login and Bash shells. Existing bastions need a separate update because cloud-init does not normally rerun user data.
 The bootstrap installs `python3-venv` for the image's default Python. Ubuntu

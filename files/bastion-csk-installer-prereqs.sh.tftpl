@@ -127,6 +127,13 @@ echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
   $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
   sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+# Follow the current stable minor: retired Kubernetes repositories keep expired signing keys.
+if [[ -z "$KUBECTL_MINOR" ]]; then
+  stable_release="$(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 60 https://dl.k8s.io/release/stable.txt)"
+  [[ "$stable_release" =~ ^v([0-9]+\.[0-9]+)\. ]] || { log "ERROR: cannot resolve the stable Kubernetes version"; exit 1; }
+  KUBECTL_MINOR="$${BASH_REMATCH[1]}"
+fi
+log "Kubernetes apt repository: v$KUBECTL_MINOR"
 curl -fsSL "https://pkgs.k8s.io/core:/stable:/v$${KUBECTL_MINOR}/deb/Release.key" \
   | gpg --batch --yes --dearmor \
   -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg

@@ -632,7 +632,7 @@ log(){ :; }
 sudo(){ "$@"; }
 dpkg-query(){ [[ "$INSTALLED" != yes ]] || printf "install ok installed"; }
 dpkg(){ echo amd64; }
-curl(){ if [[ "${3:-}" == -o ]]; then echo key > "$4"; else echo fixture-repository; fi; }
+curl(){ if [[ "$*" == *stable.txt ]]; then echo v1.99.0; elif [[ "${3:-}" == -o ]]; then echo key > "$4"; else echo fixture-repository; fi; }
 gpg(){
   if [[ -e "${@: -1}" && " $* " != *" --yes "* ]]; then return 1; fi
   echo key > "${@: -1}"

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix new bastion bootstrap failing with `EXPKEYSIG`: install kubectl from the
+  current stable Kubernetes apt repository instead of the retired `v1.30` one.
+  Existing bastions are not changed (`user_data` is ignored after creation).
 - Support optional YAML input for Make plans, with a reviewed saved plan required
   for applying those inputs; existing tfvars commands remain unchanged.
 - Add default-off `bastion_http01_enabled` for public IPv4 TCP 80 on a created,

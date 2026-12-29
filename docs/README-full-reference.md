@@ -820,7 +820,7 @@ but it does not reinstall the toolkit on an already-bootstrapped instance.
 | OpenTofu | `1.6.2` |
 | ORAS CLI | `1.2.0` |
 | Flux CLI | Latest via official install script |
-| kubectl | `1.30` from Kubernetes apt repository |
+| kubectl | Current stable minor at first boot, from Kubernetes apt repository |
 | Helm | Latest Helm 3 via official `get-helm-3` install script |
 | k9s | Latest GitHub release |
 | jq | Latest from Ubuntu apt repository |
